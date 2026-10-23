@@ -4,6 +4,8 @@
 
 API是前后端约定的“办事窗口”：页面发送什么，服务端返回什么，失败后怎么办。本文与[数据库设计](数据库设计.md)、[前端信息架构](前端信息架构.md)配套，简明说明见[设计导读](接口与数据设计导读.md)。文中JSON、ID和时间均为设计示例，不代表真实新闻、账号或运行结果。
 
+前端字段与模拟适配约定见[前端数据与模拟契约](前端数据与模拟契约.md)；页面状态与错误交互见[前端状态清单](前端页面状态与验收.md)。这些是实现前约定，不代表API已实现。
+
 ## 统一约定
 
 | 项目 | 本稿约定 |
@@ -218,7 +220,7 @@ X-CSRF-Token: <当前会话的防伪token>
 }
 ```
 
-有内容时每项包含rank、ArticleCard和结构化reasons，例如matched_topic、matched_keyword、diversity_exploration及各自依据；不能让无关AI文案冒充算法解释。卡片带article_version_id，打开详情使用同版本，避免标题与依据版本混乱。
+有内容时每项固定为rank、article（嵌套ArticleCard）和结构化reasons，例如matched_topic、matched_keyword、diversity_exploration及各自依据；不能让无关AI文案冒充算法解释。卡片带article_version_id，打开详情使用同版本，避免标题与依据版本混乱。D34确认少量跨主题探索，diversity_exploration理由仅用于实际探索编排项；比例和位置存入算法配置，不从前端请求任意覆盖。评分及实验口径见[推荐算法与实验设计](推荐算法与实验设计.md)。
 
 翻页游标包含快照ID、最后扫描rank、有效期和筛选上下文，并签名防篡改。后续翻页不再排除新已读；负反馈、撤下和权限变化可即时隐藏条目但不重排，游标仍越过被隐藏的rank。一次扫描预算用尽时允许items为空但has_more=true，客户端按有限次数继续拉取，不凭空回填已读。
 
@@ -233,11 +235,17 @@ world由系统定时／管理变更触发生成。精选创建或撤回后排队
 | PUT | `/me/model-config` | 初建If-None-Match: *，更新If-Match；protocol/base_url/model_name/api_key及有限高级选项；不隐式发起收费测试 |
 | DELETE | `/me/model-config` | If-Match；清空密钥并使未发送任务失效；响应说明已发送请求可能仍完成／产生用量 |
 | POST | `/me/model-config/validations` | Idempotency-Key、acknowledge_possible_usage=true；小型真实校验任务，202；使用当前配置revision |
-| POST | `/me/ai-runs` | Idempotency-Key；article_id、article_version_id、output_language及输入策略；返回202、run_id、job_id |
-| GET | `/me/ai-runs` | 本人按文章／版本查回已有结果；读取不再次调用模型 |
+| POST | `/me/ai-runs` | Idempotency-Key；article_id、article_version_id、output_language、输入策略及generation_mode；复用已有结果返回200，新任务返回202 |
+| GET | `/me/ai-runs` | 本人按文章／版本查回已有结果；可指定completed优先的排序；读取不再次调用模型，即使配置已删除也可读仍允许保留的旧结果 |
 | GET | `/me/ai-runs/{run_id}` | 任务状态、实际输入范围、协议／模型快照、结果、术语、引用及供应商实际返回的用量 |
 | GET | `/me/ai-runs/{run_id}/input` | 可带segment_key；仅返回该结果实际输入中允许当前用户查看且仍保留的片段；不可用时明确标记 |
-| DELETE | `/me/ai-runs/{run_id}` | 本稿建议提供本人结果清理；运行中先走取消流程，完成后清理私有输入输出及受控文件依赖 |
+| DELETE | `/me/ai-runs/{run_id}` | 本稿建议提供本人结果清理；运行中先走取消流程，完成后清理私有输入输出及受控文件依赖；作为追问依据的根解读删除时一并关闭并清理依赖对话 |
+| POST | `/me/article-conversations` | Idempotency-Key；以本人有效的root_run_id创建文章内对话；只建记录，不调用模型，201 |
+| GET | `/me/article-conversations` | 按article_id／根解读查回本人的对话与到期状态，不调用模型 |
+| GET | `/me/article-conversations/{conversation_id}` | 返回所属文章版本、根解读、revision、预计到期时间及可否继续提问 |
+| GET | `/me/article-conversations/{conversation_id}/turns` | 按稳定seq翻页读取本人问题、回答、状态及引用，不返回过期内容 |
+| POST | `/me/article-conversations/{conversation_id}/turns` | Idempotency-Key和If-Match；提交question，服务端组装上下文，202返回turn_id、run_id及job_id；同一请求重发复用原任务 |
+| DELETE | `/me/article-conversations/{conversation_id}` | If-Match；关闭对话并清理问题、回答及私有上下文；阻止未发送请求，已发送请求仍可能产生用量 |
 
 ### 首版协议方案建议
 
@@ -247,7 +255,7 @@ Base URL与固定接口路径分开处理。模型名称由用户按服务实际
 
 PUT配置时api_key为writeOnly；更新省略代表保留原密钥，空字符串拒绝；删除走DELETE。协议、地址、模型或密钥变化都增加revision并使旧校验失效。原生能力不同的接口返回UNSUPPORTED_PROTOCOL／UNSUPPORTED_CAPABILITY，不暗中改用其他用户配置。
 
-初建必须提供密钥；修改协议或Base URL时也必须重新显式提供密钥，不能把原密钥自动发往新的服务地址。只改同一服务的模型名称可以保留原密钥。没有配置时AI提交返回409 MODEL_CONFIG_REQUIRED，配置校验和读取不会借用他人凭据。
+初建必须提供密钥；修改协议或Base URL时也必须重新显式提供密钥，不能把原密钥自动发往新的服务地址。只改同一服务的模型名称可以保留原密钥。需要发起新的模型请求而没有配置时返回409 MODEL_CONFIG_REQUIRED；查回已有结果不要求有效密钥，配置校验和读取不会借用他人凭据。
 
 外部地址检查协议、解析IP、重定向和实际连接目标；默认不允许环回、私网和云元数据目标。自托管模型需要管理员明确配置允许范围，不能因用户填了URL就允许任意网络访问。检查思路参考[OWASP SSRF建议](https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html)。
 
@@ -258,12 +266,19 @@ PUT配置时api_key为writeOnly；更新省略代表保留原密钥，空字符�
   "article_id": "11111111-1111-4111-8111-111111111111",
   "article_version_id": "22222222-2222-4222-8222-222222222222",
   "operation": "article_explanation",
+  "generation_mode": "reuse_or_create",
   "input_strategy": "prefer_body_allow_summary",
   "output_language": "zh-CN"
 }
 ```
 
-本稿建议手动触发，中文输出，解读和术语同一任务返回；这些交互默认值仍待确认。首版不新增自由聊天接口、不发送个人笔记、不自动联网补充背景。已存在结果先供用户查回；再次生成提示可能新增用量，不跨用户复用私人输入或结果。
+手动生成、保存查回、再次打开复用及主动重新生成已由D27确认；默认中文讲解、英文原句引用见D28；解读与背景术语在同次生成请求中一并返回并保存见D29。output_language省略时默认zh-CN，结果保存该字段；citation.quote保留实际输入中的英文原句，不用中文译文代替引用核对。D32将文章内连续追问纳入首版，采用下述文章对话接口；不发送个人笔记、不自动联网补充背景，不跨用户复用私人输入或结果。独立于文章的自由聊天不在本轮扩展范围。
+
+文章解读请求一并要求claims与terms，卡片使用同一run_id和input_id。切换背景术语面板或打开某张卡片，只读取GET结果中的terms，不另建生成接口，也不逐术语调用模型。没有可用术语可返回terms=[]；响应中缺失或不可用的卡片部分转换为明确警告，不以额外模型请求自动补齐，也不强行生成不存在的概念。已有可用解读按结果质量规则保留，是否重新生成由用户决定。
+
+打开文章只用GET查回本人已有结果，不调用POST生成。generation_mode默认reuse_or_create：明确点击生成时，服务端先在当前用户、所选文章版本、操作及输出语言范围查找允许保留的成功结果；存在则200返回reused=true和原run_id，尚无结果才校验当前配置并受理任务。查找已保存结果及在途请求时使用同一受控锁复核，防止并发点击绕过复用；仅更换配置或升级提示不使旧结果自动失效。
+
+generation_mode=regenerate仅由明确的重新生成操作提交，使用新幂等键，界面提示可能新增用量。网络重发仍使用本次原键。原文版本变化时，先显示旧结果及版本提示，由用户主动决定是否对新版本重新生成；不得在后台自动收费更新。已有摘要解读、后来取得正文时也遵循此规则。新请求失败或结果不确定，不覆盖旧成功结果。D30确认到期自动清理解读、卡片及对应私人依据副本，收藏和个人笔记保留；D31确认保留期限为90天，计时建议从各次生成成功时开始，读取和复用不续期，主动重新生成的结果单独计时。结果响应增加retention_until与availability；到期后详情只返回expired状态、到期时间和必要元数据，不返回已过期内容，输入接口也不再返回到期依据。列表可保留无正文的过期记录供辨认；复用仅匹配仍有效的结果。材料权限要求更早清理时优先执行，公共正文按来源策略管理。到期或用户删除均不会触发自动重建，只有用户再次明确点击生成才可能新增调用。
 
 任务绑定本人配置revision。材料准备形成独立input_id后，保存实际段落与输入散列；没有正文就summary，正文不全／裁剪就partial，不能仅凭URL标full。只有标题、材料太短或为空时，不调用模型并记录INSUFFICIENT_INPUT。视频只有简介时只按简介解读，不根据封面或URL声称已经理解视频。
 
@@ -276,6 +291,7 @@ PUT配置时api_key为writeOnly；更新省略代表保留原密钥，空字符�
   "run_id": "88888888-8888-4888-8888-888888888888",
   "state": "succeeded",
   "machine_generated": true,
+  "output_language": "zh-CN",
   "input": {
     "input_id": "99999999-9999-4999-8999-999999999999",
     "scope": "partial",
@@ -312,6 +328,18 @@ PUT配置时api_key为writeOnly；更新省略代表保留原密钥，空字符�
 出现未匹配引用时，任务可完成但quality_status明确有警告；该引用显示unresolved且不可标成已核对依据。结构非法、空返回或截断导致无法形成有效结果时任务失败，不能显示空白成功。输入过期后返回不可定位说明，仍保留的旧输入不被新正文替换。
 
 用量只记录服务实际返回信息。供应商不提供时为null，不作0 token；未维护并核对价格表时不展示精确费用。结果不确定、取消或超时也可能产生费用，不自动盲重试。
+
+### 文章内连续追问
+
+用户已在D32确认首版实现，交互、上下文、并发、期限和失败语义见[文章内追问设计](文章内追问设计.md)。对话随原解读到期且不续期已在D33确认，其余为方案建议，不代表接口已实现。
+
+创建对话只传root_run_id，根解读必须属于本人、已成功且未过期。提交问题只传question，客户端不能提交任意角色消息、系统提示、他人输入ID或历史正文。服务端校验If-Match并固定本轮上下文清单，再原子创建turn、operation=article_followup的ai_run、private任务及幂等记录。幂等重放先核对归属、请求摘要和资源当前可用性，返回原任务，不因旧If-Match再建任务；新请求版本冲突才返回412。
+
+同一对话一次只受理一个在途回答；running／queued／uncertain时新问题返回409 CONVERSATION_BUSY，并带本人任务标识。每个问题都是用户主动的新生成操作，读取和创建空对话均不调用模型；不因问题文字相同而跨轮复用答案。取消与显式重试沿用统一任务接口，重试建立关联新turn和新run，不覆盖旧问题及未知状态；可能重复用量须明确确认。
+
+回答采用answer_blocks数组，块含type、text和citations，引用仍绑定本轮实际ai_input段落并逐项核对。operation=article_explanation保留原claims／terms结构；article_followup不重新生成整套术语卡片。保存context_manifest、输入范围及裁剪说明、模型配置revision、用量和质量状态；旧AI回答和用户提问不能当作英文原文证据。
+
+对话和轮次按D33共用根解读到期时间，GET／POST不延长retention_until。根解读或原文依据过期时拒绝新问题并给出AI_CONTEXT_EXPIRED／EVIDENCE_UNAVAILABLE，不自动取新正文或重新生成。新回答落库前再次检查删除、到期与租约，晚到内容不能复活已清理对话。清理响应只保留必要状态，不返回问题／回答正文。
 
 ## 统一任务接口与状态
 
@@ -425,6 +453,6 @@ stateDiagram-v2
 1. 将确认的DTO、请求模型和错误码整理为OpenAPI；由同一后端模型生成前端类型，避免本稿和实现各有一份不一致的定义。
 2. 用F编号与页面流程准备有意义的接口场景：跨用户越权、重复提交、版本冲突、材料过期、任务重启和不可计算指标。
 3. 用实际提供商和测试账号验证协议、引用检查与用量读取；本稿没有真实密钥、收费调用或性能验收结果。
-4. 单篇单份笔记与多组收藏已确认；继续明确AI语言／触发／保存策略、正文保留期限等本稿建议，再冻结迁移和公开接口版本。
+4. 单篇单份笔记、多组收藏、AI触发／保存复用、默认中文讲解及卡片一并生成保存已确认；到期自动清理已确认，90天期限已确认，后续核对计时、清理与异常场景，再冻结迁移和公开接口版本。
 
 本稿是后续实现依据的候选版本；路径和字段出现于文档，不等于接口已经可调用。

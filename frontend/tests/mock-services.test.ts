@@ -587,6 +587,37 @@ describe("http reader service boundary", () => {
     });
   });
 
+  it("signals expired HTTP sessions without treating login rejection as expiry", async () => {
+    const problem = {
+      type: "about:blank",
+      title: "Session expired",
+      status: 401,
+      code: "SESSION_EXPIRED",
+      detail: "Sign in again.",
+      request_id: "expired-session",
+      retryable: false,
+    };
+    const listener = vi.fn();
+    window.addEventListener("reader:unauthorized", listener);
+    const fetchFn = vi.fn(async () =>
+      jsonResponse(problem, 401),
+    ) as unknown as typeof fetch;
+    const services = createHttpServices({ fetchFn });
+
+    await expect(services.auth.session()).rejects.toMatchObject({
+      status: 401,
+      code: "SESSION_EXPIRED",
+    });
+    expect(listener).toHaveBeenCalledTimes(1);
+
+    listener.mockClear();
+    await expect(
+      services.auth.login({ username: "wrong", password: "wrong" }),
+    ).rejects.toMatchObject({ status: 401 });
+    expect(listener).not.toHaveBeenCalled();
+    window.removeEventListener("reader:unauthorized", listener);
+  });
+
   it("converts HTTP errors to Problems and preserves Retry-After", async () => {
     const problem = {
       type: "about:blank",

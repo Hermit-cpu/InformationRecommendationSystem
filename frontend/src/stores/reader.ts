@@ -21,7 +21,8 @@ interface SourceLocation {
 
 export type ArticleSource = SourceLocation &
   (
-    { kind: FeedKind; snapshotId: UUID } | { kind: "catalog"; snapshotId: null }
+    | { kind: FeedKind; snapshotId: UUID }
+    | { kind: "catalog" | "library"; snapshotId: null }
   );
 
 export type CatalogCriteria = Omit<CatalogParams, "cursor">;
@@ -82,6 +83,7 @@ export const useReaderStore = defineStore("reader", () => {
   const scrollPositions = reactive<Record<string, number>>({});
   const articleSource = ref<ArticleSource | null>(null);
   const catalog = ref<CatalogMemory | null>(null);
+  const libraryReturn = ref<{ path: string; scrollY: number } | null>(null);
   let requestSerial = 0;
 
   const current = computed(() => feeds[activeKind.value]);
@@ -311,6 +313,68 @@ export const useReaderStore = defineStore("reader", () => {
     return position;
   }
 
+  function rememberLibrarySource(path: string, scrollY: number): void {
+    libraryReturn.value = {
+      path,
+      scrollY: Number.isFinite(scrollY) ? Math.max(0, scrollY) : 0,
+    };
+  }
+
+  function openLibraryArticle(articleId: UUID, path: string): RouteLocationRaw {
+    articleSource.value = {
+      articleId,
+      fullPath: path,
+      kind: "library",
+      topic: null,
+      snapshotId: null,
+      loadedPages: 0,
+      scrollY:
+        libraryReturn.value?.path === path ? libraryReturn.value.scrollY : 0,
+    };
+    return { name: "article", params: { articleId } };
+  }
+
+  function libraryScrollPosition(path: string): number {
+    const position =
+      articleSource.value?.kind === "library" &&
+      articleSource.value.fullPath === path
+        ? articleSource.value.scrollY
+        : libraryReturn.value?.path === path
+          ? libraryReturn.value.scrollY
+          : 0;
+    articleSource.value = null;
+    libraryReturn.value = null;
+    return position;
+  }
+
+  function hideFromFeeds(articleId: UUID): void {
+    for (const kind of ["personal", "world"] as const) {
+      const state = feeds[kind];
+      if (!state.snapshot) continue;
+      state.snapshot = {
+        ...state.snapshot,
+        items: state.snapshot.items.filter(
+          (item) => item.article.article_id !== articleId,
+        ),
+      };
+    }
+  }
+
+  function reset(): void {
+    ++requestSerial;
+    activeKind.value = "personal";
+    topic.value = null;
+    fullPath.value = "/";
+    feeds.personal = emptyFeed();
+    feeds.world = emptyFeed();
+    for (const key of Object.keys(scrollPositions)) {
+      delete scrollPositions[key];
+    }
+    articleSource.value = null;
+    catalog.value = null;
+    libraryReturn.value = null;
+  }
+
   return {
     activeKind,
     topic,
@@ -338,5 +402,10 @@ export const useReaderStore = defineStore("reader", () => {
     rememberCatalogScroll,
     openCatalogArticle,
     catalogScrollPosition,
+    rememberLibrarySource,
+    openLibraryArticle,
+    libraryScrollPosition,
+    hideFromFeeds,
+    reset,
   };
 });

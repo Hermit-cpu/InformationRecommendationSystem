@@ -85,8 +85,12 @@ function detail(overrides: Partial<ArticleDetail> = {}): ArticleDetail {
 }
 
 enableAutoUnmount(afterEach);
-beforeEach(() => {
+beforeEach(async () => {
   vi.restoreAllMocks();
+  await services.auth.login({
+    username: "reader-a",
+    password: "reader-demo",
+  });
   vi.spyOn(services.reading, "detail").mockResolvedValue(detail());
   vi.spyOn(services.reading, "similar").mockResolvedValue([]);
   vi.spyOn(services.reading, "open").mockResolvedValue({ is_read: true });
@@ -181,7 +185,8 @@ describe("article workspace", () => {
     expect(wrapper.text()).toContain("A fictional paragraph.");
     expect(wrapper.text()).toContain("Fictional caption.");
     expect(wrapper.text()).toContain("原始来源");
-    expect(wrapper.text()).toContain("后续阶段开放");
+    expect(wrapper.text()).toContain("尚未生成解读");
+    expect(wrapper.text()).toContain("不会自动调用模型");
     expect(wrapper.text()).not.toContain("AI结论");
     expect(services.reading.open).toHaveBeenCalledExactlyOnceWith(
       ARTICLE_ID,
@@ -268,8 +273,7 @@ describe("article workspace", () => {
     );
     const { wrapper } = await mountArticle();
     expect(wrapper.text()).toContain("A fictional paragraph.");
-    expect(wrapper.text()).toContain("阅读状态暂时无法记录");
-    expect(wrapper.find('[role="alert"]').text()).toContain(
+    expect(wrapper.get(".article-state--notice").text()).toContain(
       "阅读状态暂时无法记录",
     );
   });
@@ -308,12 +312,21 @@ describe("article workspace", () => {
 
   it("exposes readable content and aside panes for narrow screens", async () => {
     const { wrapper } = await mountArticle();
-    const tabs = wrapper.findAll('[role="tab"]');
+    const tabs = wrapper.findAll('.article-pane-tabs [role="tab"]');
     expect(tabs).toHaveLength(2);
     expect(tabs[0].attributes("aria-selected")).toBe("true");
     await tabs[1].trigger("click");
-    expect(wrapper.find('[data-pane="aside"]').exists()).toBe(true);
+    expect(wrapper.get('[data-pane="aside"]').attributes("data-pane")).toBe(
+      "aside",
+    );
     expect(tabs[1].attributes("aria-selected")).toBe("true");
+    const assistTabs = wrapper.findAll('.assist__tabs [role="tab"]');
+    expect(assistTabs.map((tab) => tab.text())).toEqual([
+      "AI 解读",
+      "背景术语",
+      "我的笔记",
+      "材料范围",
+    ]);
   });
 
   it("opens only a disclosure dialog for video placeholders", async () => {
@@ -325,9 +338,9 @@ describe("article workspace", () => {
     );
     const { wrapper } = await mountArticle();
     await wrapper.get('[data-action="video-info"]').trigger("click");
-    expect(wrapper.get('[role="dialog"]').attributes("aria-label")).toBe(
-      "视频尚未支持",
-    );
+    expect(
+      wrapper.get('[aria-label="视频尚未支持"]').attributes("open"),
+    ).toBeDefined();
     expect(wrapper.text()).toContain("本阶段不提供播放或视频理解");
   });
 });

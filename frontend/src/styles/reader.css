@@ -59,17 +59,23 @@
   letter-spacing: 0.08em;
 }
 
-.site-header__personal {
-  min-width: 44px;
-  min-height: 38px;
-  padding: 4px 0 4px 12px;
-  border: 0;
-  background: transparent;
-  color: var(--color-ink);
-  font-size: 0.82rem;
+.site-header__account {
+  display: flex;
+  align-items: center;
+  gap: clamp(12px, 2vw, 24px);
 }
 
-.site-header__personal:hover {
+.site-header__account a {
+  display: inline-flex;
+  min-height: 36px;
+  align-items: center;
+  color: var(--color-ink);
+  font-size: 0.82rem;
+  text-decoration: none;
+}
+
+.site-header__account a:hover,
+.site-header__account a.router-link-active {
   color: var(--color-accent);
 }
 

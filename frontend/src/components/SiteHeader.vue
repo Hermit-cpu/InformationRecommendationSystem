@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import AppDialog from "./AppDialog.vue";
 
 const sections = [
   { code: "", label: "最新" },
@@ -15,7 +14,6 @@ const sections = [
 const route = useRoute();
 const router = useRouter();
 const searchQuery = ref("");
-const personalDialogOpen = ref(false);
 
 function submitSearch() {
   const query = searchQuery.value.trim();
@@ -49,14 +47,11 @@ function selectSection(code: string) {
           >2026年10月24日 · 星期六</time
         >
       </div>
-      <button
-        class="site-header__personal"
-        type="button"
-        aria-haspopup="dialog"
-        @click="personalDialogOpen = true"
-      >
-        个人阅读
-      </button>
+      <nav class="site-header__account" aria-label="个人阅读导航">
+        <RouterLink to="/favorites">收藏</RouterLink>
+        <RouterLink to="/notes">笔记</RouterLink>
+        <RouterLink to="/me">我的</RouterLink>
+      </nav>
     </div>
 
     <div class="site-header__masthead reader-wrap">
@@ -102,13 +97,5 @@ function selectSection(code: string) {
         </li>
       </ul>
     </nav>
-
-    <AppDialog
-      :open="personalDialogOpen"
-      title="个人阅读"
-      @close="personalDialogOpen = false"
-    >
-      <p>个人收藏、笔记与兴趣设置将在后续阶段开放。</p>
-    </AppDialog>
   </header>
 </template>

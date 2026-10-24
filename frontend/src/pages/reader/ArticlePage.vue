@@ -8,8 +8,10 @@ import type {
 } from "../../contracts/article";
 import type { UUID } from "../../contracts/common";
 import AppDialog from "../../components/AppDialog.vue";
+import ArticleAssist from "../../features/article/ArticleAssist.vue";
 import ArticleBlocks from "../../features/article/ArticleBlocks.vue";
 import ArticleMedia from "../../features/article/ArticleMedia.vue";
+import ArticlePersonalActions from "../../features/article/ArticlePersonalActions.vue";
 import SimilarArticles from "../../features/article/SimilarArticles.vue";
 import { services } from "../../services";
 import { useReaderStore } from "../../stores/reader";
@@ -25,7 +27,9 @@ const similarError = ref(false);
 const openNotice = ref<string | null>(null);
 const mediaFailed = ref(false);
 const videoDialogOpen = ref(false);
-const activePane = ref<"content" | "aside">("content");
+const activePane = ref<"content" | "aside">(
+  typeof route.query.panel === "string" ? "aside" : "content",
+);
 let requestSerial = 0;
 
 const articleId = computed(() => String(route.params.articleId ?? ""));
@@ -122,6 +126,25 @@ function goBack() {
 function openSimilar(nextId: UUID) {
   void router.push({ name: "article", params: { articleId: nextId } });
 }
+
+function updatePanel(panel: string) {
+  activePane.value = "aside";
+  void router.replace({ query: { ...route.query, panel } });
+}
+
+const assistPanel = computed(() => {
+  const value = route.query.panel;
+  return ["analysis", "terms", "note", "info"].includes(String(value))
+    ? (String(value) as "analysis" | "terms" | "note" | "info")
+    : "analysis";
+});
+
+watch(
+  () => route.query.panel,
+  (value) => {
+    if (typeof value === "string") activePane.value = "aside";
+  },
+);
 </script>
 
 <template>
@@ -176,6 +199,7 @@ function openSimilar(nextId: UUID) {
             article.availability === "withdrawn" ? "内容已撤回" : "材料暂不可用"
           }}</span>
         </div>
+        <ArticlePersonalActions :article="article" />
       </header>
 
       <ArticleMedia
@@ -274,39 +298,11 @@ function openSimilar(nextId: UUID) {
           class="article-aside"
           aria-label="阅读辅助"
         >
-          <p class="article-aside__eyebrow">READING NOTES</p>
-          <h2>关于这篇报道</h2>
-          <dl>
-            <div>
-              <dt>材料范围</dt>
-              <dd>
-                {{
-                  displayVersion?.scope === "full"
-                    ? "完整正文"
-                    : displayVersion?.scope === "partial"
-                      ? "部分正文"
-                      : "仅摘要"
-                }}
-              </dd>
-            </div>
-            <div>
-              <dt>正文版本</dt>
-              <dd>
-                {{
-                  displayVersion
-                    ? displayVersion.availability === "available"
-                      ? "可展示"
-                      : "不可展示"
-                    : "未提供"
-                }}
-              </dd>
-            </div>
-            <div>
-              <dt>相似报道</dt>
-              <dd>独立报道，不作事件聚类或事实核查承诺</dd>
-            </div>
-          </dl>
-          <p>个人整理和AI阅读将在后续阶段开放。本页不生成或展示虚构解读。</p>
+          <ArticleAssist
+            :article="article"
+            :initial-panel="assistPanel"
+            @update:panel="updatePanel"
+          />
         </aside>
       </div>
     </template>

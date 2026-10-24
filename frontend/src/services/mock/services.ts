@@ -8,6 +8,8 @@ import {
   PERSONAL_SNAPSHOTS,
   WORLD_SNAPSHOT,
 } from "./fixtures";
+import { createAdminMockLayer } from "./admin";
+import { createPersonalMockLayer, registerArticles } from "./personal";
 
 export type MockScenario =
   "normal" | "refresh-failed" | "snapshot-expired" | "insufficient";
@@ -149,6 +151,9 @@ export function createMockServices(
   options: MockServiceOptions = {},
 ): ReaderServices {
   const scenario = options.scenario ?? "normal";
+  registerArticles(ARTICLE_DETAILS);
+  const personal = createPersonalMockLayer();
+  const admin = createAdminMockLayer(personal, ARTICLE_DETAILS);
   const articles = new Map(
     ARTICLE_DETAILS.map((detail) => [detail.article_id, detail]),
   );
@@ -158,12 +163,6 @@ export function createMockServices(
       snapshot,
     ]),
   );
-  const initiallyRead = new Set(
-    ARTICLE_DETAILS.filter((detail) => detail.viewer_state.is_read).map(
-      (detail) => detail.article_id,
-    ),
-  );
-  const readArticles = new Set(initiallyRead);
   let currentPersonalSnapshotId = PERSONAL_SNAPSHOTS[0].snapshot_id;
 
   function toCard(detail: ArticleDetail): ArticleCard {
@@ -180,10 +179,7 @@ export function createMockServices(
     void allowed_actions;
     return clone({
       ...card,
-      viewer_state: {
-        ...card.viewer_state,
-        is_read: readArticles.has(detail.article_id),
-      },
+      viewer_state: personal.viewerState(detail.article_id),
     });
   }
 
@@ -199,10 +195,7 @@ export function createMockServices(
     }
     return clone({
       ...detail,
-      viewer_state: {
-        ...detail.viewer_state,
-        is_read: readArticles.has(articleId),
-      },
+      viewer_state: personal.viewerState(articleId),
     });
   }
 
@@ -436,9 +429,15 @@ export function createMockServices(
             "The requested article is unavailable.",
           );
         }
-        readArticles.add(articleId);
+        personal.recordOpen(articleId);
         return { is_read: true };
       },
     },
+    demo: personal.demo,
+    auth: personal.auth,
+    preferences: personal.preferences,
+    library: personal.library,
+    ai: personal.ai,
+    admin,
   };
 }

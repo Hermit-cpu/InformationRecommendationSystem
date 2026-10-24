@@ -23,6 +23,9 @@ async function mountHeader(initialRoute: string) {
     routes: [
       { path: "/", name: "home", component: routeComponent },
       { path: "/discover", name: "discover", component: routeComponent },
+      { path: "/favorites", name: "favorites", component: routeComponent },
+      { path: "/notes", name: "notes", component: routeComponent },
+      { path: "/me", name: "me", component: routeComponent },
     ],
   });
   await router.push(initialRoute);

@@ -300,6 +300,20 @@ describe("home snapshot state", () => {
     expect(store.openArticle("not-in-the-snapshot")).toBeNull();
   });
 
+  it("hides disliked articles from cached feeds without renumbering remaining ranks", () => {
+    const store = useReaderStore();
+    store.snapshot = snapshot({
+      items: [item(1), item(2), item(3)],
+      next_cursor: null,
+      has_more: false,
+    });
+
+    store.hideFromFeeds(item(1).article.article_id);
+
+    expect(store.snapshot?.items.map((entry) => entry.rank)).toEqual([2, 3]);
+    expect(store.snapshot?.items).toHaveLength(2);
+  });
+
   it("freezes the source snapshot when an article opens during a pending refresh", async () => {
     const store = useReaderStore();
     await store.load();
@@ -399,7 +413,10 @@ function ranks(wrapper: Pick<DOMWrapper<Element>, "findAll">) {
 describe("home editorial feed", () => {
   it("replaces the home placeholder and assigns immutable ranks to editorial regions once", async () => {
     const { wrapper, router } = await mountHome();
-    expect(router.resolve("/").matched[0]?.components?.default).toBe(HomePage);
+    expect(router.resolve("/").matched[0]?.components?.default).toBe(
+      ReaderLayout,
+    );
+    expect(router.resolve("/").matched[1]?.components?.default).toBe(HomePage);
     expect(ranks(wrapper.get('[aria-label="主报道"]'))).toEqual([1]);
     expect(ranks(wrapper.get('[aria-label="次要报道"]'))).toEqual([2, 3]);
     expect(ranks(wrapper.get('[aria-label="短讯"]'))).toEqual([4, 5, 6]);

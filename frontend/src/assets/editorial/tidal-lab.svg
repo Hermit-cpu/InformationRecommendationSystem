@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 600" role="img" aria-labelledby="title desc">
+  <title id="title">Fictional tidal laboratory editorial illustration</title>
+  <desc id="desc">Abstract teal waves and a geometric research station; not a real news photograph.</desc>
+  <rect width="960" height="600" fill="#eaf3f5"/>
+  <circle cx="740" cy="140" r="76" fill="#f3b95f"/>
+  <path d="M0 390 Q160 300 320 390 T640 390 T960 390 V600 H0Z" fill="#167c80"/>
+  <path d="M0 460 Q180 370 360 460 T720 460 T1080 460 V600 H0Z" fill="#0d4f64"/>
+  <path d="M210 350V190h250v160M180 190h310l-155-95Z" fill="#f8fbfc" stroke="#17324d" stroke-width="12"/>
+  <rect x="280" y="245" width="110" height="105" fill="#8fd0c6"/>
+  <text x="48" y="68" font-family="Arial,sans-serif" font-size="24" font-weight="700" fill="#17324d">FICTIONAL / EDITORIAL ILLUSTRATION</text>
+</svg>

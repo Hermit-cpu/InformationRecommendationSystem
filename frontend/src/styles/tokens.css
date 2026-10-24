@@ -1,0 +1,15 @@
+:root {
+  --color-canvas: #f6f8f8;
+  --color-surface: #ffffff;
+  --color-ink: #122b3d;
+  --color-accent: #087f8c;
+  --color-muted: #667784;
+  --color-line: #dce4e8;
+  --color-info: #eef4f5;
+  --color-backdrop: rgb(18 43 61 / 36%);
+  --font-ui: Inter, "Segoe UI", "Microsoft YaHei", sans-serif;
+  --font-reading: Georgia, "Times New Roman", serif;
+  --content-max: 1320px;
+  --radius-sm: 5px;
+  --space-page: clamp(18px, 3vw, 40px);
+}

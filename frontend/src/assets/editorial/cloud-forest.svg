@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 600" role="img" aria-labelledby="title desc">
+  <title id="title">Fictional cloud forest editorial illustration</title>
+  <desc id="desc">Layered abstract trees and mist; not a depiction of a real location.</desc>
+  <rect width="960" height="600" fill="#edf4f2"/>
+  <circle cx="240" cy="170" r="105" fill="#c7e5dc"/>
+  <path d="M0 410 160 170l80 130 120-200 160 310 130-240 180 240 130-120v310H0Z" fill="#1f6c65"/>
+  <path d="M0 480 190 290l120 190 160-250 130 250 160-180 200 180v120H0Z" fill="#173f4f" opacity=".9"/>
+  <path d="M0 390 Q240 340 480 390 T960 390" fill="none" stroke="#f8fbfc" stroke-width="42" opacity=".8"/>
+  <text x="48" y="68" font-family="Arial,sans-serif" font-size="24" font-weight="700" fill="#17324d">FICTIONAL / EDITORIAL ILLUSTRATION</text>
+</svg>

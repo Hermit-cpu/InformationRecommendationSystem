@@ -1,0 +1,20 @@
+# Internal agent workspace
+.superpowers/
+
+# Local design prototype (kept on disk, not versioned)
+docs/design/prototype/
+
+# Frontend dependencies and generated output
+frontend/node_modules/
+frontend/dist/
+frontend/playwright-report/
+frontend/test-results/
+
+# Local environment and editor files
+.env
+.env.*
+!.env.example
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

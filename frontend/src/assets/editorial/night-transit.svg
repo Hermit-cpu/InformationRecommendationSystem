@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 600" role="img" aria-labelledby="title desc">
+  <title id="title">Fictional night transit editorial illustration</title>
+  <desc id="desc">A geometric bus moving through an invented night-time streetscape.</desc>
+  <rect width="960" height="600" fill="#142d46"/>
+  <circle cx="760" cy="140" r="72" fill="#f3d88a"/>
+  <g fill="#254a60"><rect x="70" y="170" width="150" height="280"/><rect x="250" y="100" width="180" height="350"/><rect x="690" y="230" width="180" height="220"/></g>
+  <path d="M0 450H960V600H0Z" fill="#0d1f31"/>
+  <rect x="240" y="265" width="480" height="220" rx="24" fill="#e9f3f2"/>
+  <rect x="275" y="300" width="290" height="82" fill="#79bfc0"/>
+  <rect x="590" y="300" width="90" height="145" fill="#9fd2cb"/>
+  <circle cx="340" cy="490" r="42" fill="#0d1f31" stroke="#8fd0c6" stroke-width="12"/>
+  <circle cx="620" cy="490" r="42" fill="#0d1f31" stroke="#8fd0c6" stroke-width="12"/>
+  <text x="48" y="68" font-family="Arial,sans-serif" font-size="24" font-weight="700" fill="#eaf3f5">FICTIONAL / EDITORIAL ILLUSTRATION</text>
+</svg>

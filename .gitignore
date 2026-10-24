@@ -1,6 +1,9 @@
 # Internal agent workspace
 .superpowers/
 
+# Local security-scan hook state
+.mimosa/
+
 # Local design prototype (kept on disk, not versioned)
 docs/design/prototype/
 
@@ -10,10 +13,20 @@ frontend/dist/
 frontend/playwright-report/
 frontend/test-results/
 
+# Python build artifacts and local tool state
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+*.egg-info/
+
 # Local environment and editor files
 .env
 .env.*
 !.env.example
+# 测试环境的显式模式配置需要入库（mock 演示基值等）
+!frontend/.env.test
+!frontend/.env.demo
 .DS_Store
 Thumbs.db
 .idea/

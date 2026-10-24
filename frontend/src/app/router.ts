@@ -3,19 +3,7 @@ import { useAuthStore } from "../stores/auth";
 import { useReaderStore } from "../stores/reader";
 import AdminLayout from "./AdminLayout.vue";
 import ReaderLayout from "./ReaderLayout.vue";
-import AdminAccountsPage from "../pages/admin/AdminAccountsPage.vue";
-import AdminArticlesPage from "../pages/admin/AdminArticlesPage.vue";
-import AdminDatasetsPage from "../pages/admin/AdminDatasetsPage.vue";
-import AdminExperimentsPage from "../pages/admin/AdminExperimentsPage.vue";
-import AdminJobsPage from "../pages/admin/AdminJobsPage.vue";
-import AdminOverviewPage from "../pages/admin/AdminOverviewPage.vue";
-import AdminQualityPage from "../pages/admin/AdminQualityPage.vue";
-import AdminResultsPage from "../pages/admin/AdminResultsPage.vue";
-import AdminSourcesPage from "../pages/admin/AdminSourcesPage.vue";
-import AdminStrategyPage from "../pages/admin/AdminStrategyPage.vue";
-import AdminWorldPage from "../pages/admin/AdminWorldPage.vue";
 import ArticlePage from "../pages/reader/ArticlePage.vue";
-import ChangePasswordPage from "../pages/reader/ChangePasswordPage.vue";
 import DiscoverPage from "../pages/reader/DiscoverPage.vue";
 import FavoritesPage from "../pages/reader/FavoritesPage.vue";
 import FeedbackPage from "../pages/reader/FeedbackPage.vue";
@@ -23,7 +11,6 @@ import ForbiddenPage from "../pages/reader/ForbiddenPage.vue";
 import HistoryPage from "../pages/reader/HistoryPage.vue";
 import HomePage from "../pages/reader/HomePage.vue";
 import InterestsPage from "../pages/reader/InterestsPage.vue";
-import LoginPage from "../pages/reader/LoginPage.vue";
 import MePage from "../pages/reader/MePage.vue";
 import ModelConfigPage from "../pages/reader/ModelConfigPage.vue";
 import NotesPage from "../pages/reader/NotesPage.vue";
@@ -55,7 +42,7 @@ const router = createRouter({
     {
       path: "/login",
       name: "login",
-      component: LoginPage,
+      component: () => import("../pages/reader/LoginPage.vue"),
       meta: { public: true },
     },
     {
@@ -89,11 +76,6 @@ const router = createRouter({
           component: ModelConfigPage,
         },
         {
-          path: "settings/password",
-          name: "password",
-          component: ChangePasswordPage,
-        },
-        {
           path: "forbidden",
           name: "forbidden",
           component: ForbiddenPage,
@@ -113,49 +95,57 @@ const router = createRouter({
         {
           path: "",
           name: "admin-overview",
-          component: AdminOverviewPage,
+          component: () => import("../pages/admin/AdminOverviewPage.vue"),
         },
         {
           path: "sources",
           name: "admin-sources",
-          component: AdminSourcesPage,
+          component: () => import("../pages/admin/AdminSourcesPage.vue"),
         },
         {
           path: "articles",
           name: "admin-articles",
-          component: AdminArticlesPage,
+          component: () => import("../pages/admin/AdminArticlesPage.vue"),
         },
         {
           path: "data-quality",
           name: "admin-quality",
-          component: AdminQualityPage,
+          component: () => import("../pages/admin/AdminQualityPage.vue"),
         },
         {
           path: "recommendation",
           name: "admin-strategy",
-          component: AdminStrategyPage,
+          component: () => import("../pages/admin/AdminStrategyPage.vue"),
         },
-        { path: "world", name: "admin-world", component: AdminWorldPage },
+        {
+          path: "world",
+          name: "admin-world",
+          component: () => import("../pages/admin/AdminWorldPage.vue"),
+        },
         {
           path: "datasets",
           name: "admin-datasets",
-          component: AdminDatasetsPage,
+          component: () => import("../pages/admin/AdminDatasetsPage.vue"),
         },
         {
           path: "experiments",
           name: "admin-experiments",
-          component: AdminExperimentsPage,
+          component: () => import("../pages/admin/AdminExperimentsPage.vue"),
         },
         {
           path: "experiment-results",
           name: "admin-results",
-          component: AdminResultsPage,
+          component: () => import("../pages/admin/AdminResultsPage.vue"),
         },
-        { path: "jobs", name: "admin-jobs", component: AdminJobsPage },
+        {
+          path: "jobs",
+          name: "admin-jobs",
+          component: () => import("../pages/admin/AdminJobsPage.vue"),
+        },
         {
           path: "accounts",
           name: "admin-accounts",
-          component: AdminAccountsPage,
+          component: () => import("../pages/admin/AdminAccountsPage.vue"),
         },
         {
           path: ":pathMatch(.*)*",
@@ -174,9 +164,6 @@ router.beforeEach(async (to) => {
   if (to.meta.public) return true;
   if (!auth.authenticated) {
     return { name: "login", query: { returnTo: to.fullPath } };
-  }
-  if (auth.mustChangePassword && to.name !== "password") {
-    return { name: "password" };
   }
   if (to.matched.some((record) => record.meta.admin) && !auth.isAdmin) {
     return { name: "forbidden" };

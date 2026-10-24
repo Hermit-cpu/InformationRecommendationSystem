@@ -1,10 +1,14 @@
 <script setup lang="ts">
 import { onMounted, ref, watch } from "vue";
 
-const props = defineProps<{
-  open: boolean;
-  title: string;
-}>();
+const props = withDefaults(
+  defineProps<{
+    open: boolean;
+    title: string;
+    dismissible?: boolean;
+  }>(),
+  { dismissible: true },
+);
 
 const emit = defineEmits<{
   close: [];
@@ -14,7 +18,7 @@ const dialog = ref<HTMLDialogElement | null>(null);
 let trigger: HTMLElement | null = null;
 
 function requestClose() {
-  emit("close");
+  if (props.dismissible) emit("close");
 }
 
 function restoreTriggerFocus() {
@@ -53,6 +57,7 @@ watch(() => props.open, syncDialog);
     <div class="app-dialog__heading">
       <h2>{{ title }}</h2>
       <button
+        v-if="dismissible"
         class="app-dialog__close"
         type="button"
         aria-label="关闭对话框"

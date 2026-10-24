@@ -1,7 +1,16 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
+import { Swiper, SwiperSlide } from "swiper/vue";
+import type { Swiper as SwiperInstance } from "swiper";
+import { Autoplay, EffectFade } from "swiper/modules";
+import { ArrowRight, ShieldCheck } from "@lucide/vue";
 import { useAuthStore } from "../../stores/auth";
+import "swiper/css";
+import "swiper/css/effect-fade";
+import mountain from "../../assets/login/mountain.webp";
+import city from "../../assets/login/city.webp";
+import libraryHall from "../../assets/login/library-hall.webp";
 
 const route = useRoute();
 const router = useRouter();
@@ -10,6 +19,34 @@ const username = ref("");
 const password = ref("");
 const error = ref<string | null>(null);
 const submitting = ref(false);
+const activeSlide = ref(0);
+const swiperRef = ref<SwiperInstance | null>(null);
+const reduceMotion =
+  typeof window !== "undefined" &&
+  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+const slides = [
+  {
+    src: mountain,
+    alt: "山谷晨雾中独立远眺的人影",
+    credit: "Bailey Zindel · Unsplash",
+  },
+  {
+    src: city,
+    alt: "河流与城市天际线，船只在晨光中航行",
+    credit: "Unsplash",
+  },
+  {
+    src: libraryHall,
+    alt: "环形书架与剧场式阅读厅",
+    credit: "Dina D · Unsplash",
+  },
+];
+const swiperModules = [Autoplay, EffectFade];
+const autoplay = reduceMotion
+  ? false
+  : { delay: 6500, disableOnInteraction: false, pauseOnMouseEnter: true };
+
 const notice = computed(() => {
   if (typeof route.query.changed === "string")
     return "密码已更新，请重新登录。";
@@ -20,27 +57,40 @@ const notice = computed(() => {
 });
 
 const demoAccounts = [
-  {
-    username: "reader-a",
-    password: "reader-demo",
-    label: "读者 A · 已有整理数据",
-  },
+  { username: "reader-a", password: "reader-demo", label: "读者 A · 已有数据" },
   { username: "reader-b", password: "reader-demo", label: "读者 B · 初次改密" },
   { username: "admin", password: "admin-demo", label: "管理员 · 阅读与管理" },
 ];
+const demoKey = ref("");
 
 function safeReturnTo(): string {
   const value =
     typeof route.query.returnTo === "string" ? route.query.returnTo : "/";
   return value.startsWith("/") &&
     !value.startsWith("//") &&
-    !value.startsWith("/login") &&
-    !value.startsWith("/settings/password")
+    !value.startsWith("/login")
     ? value
     : "/";
 }
 
-function useDemo(account: (typeof demoAccounts)[number]) {
+function onSwiper(swiper: SwiperInstance) {
+  swiperRef.value = swiper;
+}
+
+function onSlideChange() {
+  activeSlide.value = swiperRef.value?.realIndex ?? 0;
+}
+
+function goToSlide(index: number) {
+  activeSlide.value = index;
+  if (!swiperRef.value) return;
+  if (reduceMotion) swiperRef.value.slideTo(index);
+  else swiperRef.value.slideToLoop(index);
+}
+
+function applyDemo() {
+  const account = demoAccounts.find((item) => item.username === demoKey.value);
+  if (!account) return;
   username.value = account.username;
   password.value = account.password;
 }
@@ -54,10 +104,6 @@ async function submit() {
   submitting.value = true;
   try {
     const session = await auth.login(username.value, password.value);
-    if (session.must_change_password) {
-      await router.replace({ name: "password" });
-      return;
-    }
     const returnTo = safeReturnTo();
     await router.replace(
       returnTo === "/" && session.user?.roles.includes("admin")
@@ -74,196 +120,411 @@ async function submit() {
 
 <template>
   <div class="login-page">
-    <section class="login-brand" aria-label="产品说明">
-      <p class="login-brand__label">THE READER · 模拟演示</p>
-      <p class="login-brand__name">THE<br />READER</p>
-      <p class="login-brand__statement">
-        先把阅读做好，再让整理与解读安静地进入同一工作区。
-      </p>
-      <p class="login-brand__note">
-        本页不连接真实账号系统。所有账号、资讯、推荐理由、统计与 AI
-        内容均为固定虚构数据。
-      </p>
-    </section>
+    <Swiper
+      class="login-background"
+      :modules="swiperModules"
+      effect="fade"
+      :fade-effect="{ crossFade: true }"
+      :speed="1400"
+      :loop="!reduceMotion"
+      :autoplay="autoplay"
+      allow-touch-move
+      @swiper="onSwiper"
+      @slide-change="onSlideChange"
+    >
+      <SwiperSlide v-for="slide in slides" :key="slide.src">
+        <img :src="slide.src" :alt="slide.alt" />
+      </SwiperSlide>
+    </Swiper>
+    <div class="login-scrim" aria-hidden="true"></div>
 
-    <main class="login-panel">
-      <div class="login-panel__inner">
-        <p class="ui-eyebrow">READER ACCESS</p>
-        <h1>登录阅读端</h1>
-        <p class="login-panel__intro">
-          登录后可查看个人收藏、笔记、历史、兴趣、模型配置与管理入口。
-        </p>
+    <div class="login-shell">
+      <header class="login-brand">
+        <p class="login-brand__mark">THE READER</p>
+        <p class="login-brand__sub">新闻阅读 · 独立观察</p>
+      </header>
 
-        <p v-if="notice" class="ui-state" role="status">{{ notice }}</p>
-        <form class="ui-fields" @submit.prevent="submit">
-          <div class="ui-field">
-            <label for="login-username">账号</label>
+      <main class="login-card">
+        <div class="login-card__top">
+          <p class="login-card__eyebrow">
+            <ShieldCheck :size="13" aria-hidden="true" />
+            READER ACCESS · 模拟环境
+          </p>
+          <h1>登录</h1>
+          <p class="login-card__intro">
+            汇集多来源英文报道，在同一工作区完成发现、阅读、整理与回顾。
+          </p>
+        </div>
+
+        <p v-if="notice" class="login-notice" role="status">{{ notice }}</p>
+        <form class="login-form" @submit.prevent="submit">
+          <label class="login-field">
+            <span>账号</span>
             <input
-              id="login-username"
               v-model="username"
-              class="ui-input"
               name="username"
               autocomplete="username"
+              placeholder="reader-a"
             />
-          </div>
-          <div class="ui-field">
-            <label for="login-password">密码</label>
+          </label>
+          <label class="login-field">
+            <span>密码</span>
             <input
-              id="login-password"
               v-model="password"
-              class="ui-input"
               name="password"
               type="password"
               autocomplete="current-password"
+              placeholder="输入模拟密码"
             />
-          </div>
-          <p v-if="error" class="ui-state ui-state--error" role="alert">
-            {{ error }}
-          </p>
-          <button
-            class="ui-button ui-button--primary"
-            type="submit"
-            :disabled="submitting"
-          >
+          </label>
+          <p v-if="error" class="login-error" role="alert">{{ error }}</p>
+          <button class="login-submit" type="submit" :disabled="submitting">
             {{ submitting ? "正在登录…" : "登录" }}
+            <ArrowRight v-if="!submitting" :size="17" aria-hidden="true" />
           </button>
         </form>
 
         <section class="login-demo" aria-labelledby="demo-title">
-          <h2 id="demo-title">固定模拟身份</h2>
-          <p>点击填入模拟凭据；不会创建真实会话。</p>
-          <div class="login-demo__list">
-            <button
-              v-for="account in demoAccounts"
-              :key="account.username"
-              type="button"
-              class="login-demo__account"
-              @click="useDemo(account)"
-            >
-              <strong>{{ account.label }}</strong>
-              <span>{{ account.username }} / {{ account.password }}</span>
-            </button>
+          <div class="login-demo__heading">
+            <h2 id="demo-title">固定模拟身份</h2>
+            <span>点击填入</span>
           </div>
+          <label class="login-demo__select">
+            <span class="reader-sr-only">选择模拟身份</span>
+            <select v-model="demoKey" @change="applyDemo">
+              <option value="">选择身份并填入</option>
+              <option
+                v-for="account in demoAccounts"
+                :key="account.username"
+                :value="account.username"
+              >
+                {{ account.label }}（{{ account.username }}）
+              </option>
+            </select>
+          </label>
         </section>
-      </div>
-    </main>
+
+        <p class="login-card__foot">
+          模拟演示，不连接真实账号系统。页面内容均为固定虚构数据。
+        </p>
+      </main>
+
+      <footer class="login-footer">
+        <div class="login-dots" aria-label="登录背景图片">
+          <button
+            v-for="(slide, index) in slides"
+            :key="slide.credit"
+            type="button"
+            :aria-label="`显示背景 ${index + 1}`"
+            :aria-current="activeSlide === index ? 'true' : undefined"
+            @click="goToSlide(index)"
+          />
+        </div>
+        <p>{{ slides[activeSlide]?.credit }}</p>
+      </footer>
+    </div>
   </div>
 </template>
 
 <style scoped>
 .login-page {
+  position: relative;
   display: grid;
-  min-height: 100vh;
-  grid-template-columns: minmax(0, 1.05fr) minmax(420px, 0.95fr);
-  background: var(--color-surface);
+  min-height: 100svh;
+  overflow: hidden;
+  isolation: isolate;
+  background: #0c2232;
+}
+.login-background {
+  position: absolute;
+  z-index: -3;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.login-background :deep(.swiper-wrapper),
+.login-background :deep(.swiper-slide) {
+  height: 100%;
+}
+.login-background :deep(img) {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  transform: scale(1.02);
+}
+.login-background :deep(.swiper-slide-active img) {
+  animation: login-drift 9s ease-out both;
+}
+.login-scrim {
+  position: absolute;
+  z-index: -2;
+  inset: 0;
+  background:
+    linear-gradient(
+      90deg,
+      rgba(6, 20, 31, 0.82) 0%,
+      rgba(9, 29, 43, 0.5) 45%,
+      rgba(8, 24, 36, 0.42) 100%
+    ),
+    linear-gradient(0deg, rgba(6, 20, 31, 0.72), transparent 45%);
+}
+.login-scrim::after {
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(
+    rgba(255, 255, 255, 0.07) 0.6px,
+    transparent 0.6px
+  );
+  background-size: 4px 4px;
+  content: "";
+  opacity: 0.28;
+}
+.login-shell {
+  position: relative;
+  display: flex;
+  width: min(100%, 1480px);
+  min-height: 100svh;
+  margin-inline: auto;
+  padding: clamp(24px, 4vw, 52px) clamp(20px, 5vw, 72px);
+  align-items: center;
+  justify-content: flex-end;
 }
 .login-brand {
-  display: flex;
-  min-height: 100vh;
-  flex-direction: column;
-  justify-content: space-between;
-  padding: clamp(34px, 6vw, 76px);
-  background: var(--color-ink);
-  color: var(--color-surface);
+  position: absolute;
+  top: clamp(28px, 4vw, 52px);
+  left: clamp(24px, 5vw, 72px);
+  color: #fff;
 }
-.login-brand__label {
-  color: #8ed3d8;
-  font-size: 0.72rem;
-  font-weight: 750;
-  letter-spacing: 0.16em;
-}
-.login-brand__name {
-  margin-block: auto;
-  font-size: clamp(3.6rem, 9vw, 8rem);
+.login-brand__mark {
+  margin: 0;
+  font-size: clamp(1.3rem, 2vw, 1.8rem);
   font-weight: 850;
-  letter-spacing: -0.075em;
-  line-height: 0.86;
+  letter-spacing: -0.035em;
 }
-.login-brand__statement {
-  max-width: 560px;
-  font-size: clamp(1.05rem, 1.5vw, 1.35rem);
-  line-height: 1.65;
+.login-brand__sub {
+  margin-top: 5px;
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
 }
-.login-brand__note {
-  max-width: 520px;
-  color: #a9bdc9;
-  font-size: 0.78rem;
-  line-height: 1.7;
+.login-card {
+  width: min(100%, 340px);
+  max-height: calc(100svh - 2 * clamp(20px, 4vw, 48px));
+  overflow-y: auto;
+  padding: clamp(20px, 2.4vw, 24px);
+  border: 1px solid rgba(255, 255, 255, 0.44);
+  border-radius: 7px;
+  background: rgba(242, 247, 248, 0.7);
+  box-shadow:
+    0 28px 70px rgba(2, 13, 22, 0.32),
+    inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  backdrop-filter: blur(24px) saturate(1.16);
+  scrollbar-width: thin;
 }
-.login-panel {
-  display: grid;
-  place-items: center;
-  padding: clamp(28px, 5vw, 64px);
-  background: var(--color-canvas);
+.login-card__eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 8px;
+  color: var(--color-accent);
+  font-size: 0.64rem;
+  font-weight: 750;
+  letter-spacing: 0.12em;
 }
-.login-panel__inner {
-  width: min(100%, 500px);
+.login-card h1 {
+  margin-bottom: 7px;
+  font-size: clamp(1.65rem, 2.5vw, 2rem);
+  letter-spacing: -0.045em;
 }
-.login-panel h1 {
-  margin-bottom: 12px;
-  font-size: clamp(2rem, 4vw, 3rem);
-  letter-spacing: -0.04em;
-}
-.login-panel__intro {
-  margin-bottom: 30px;
+.login-card__intro {
+  margin-bottom: 16px;
   color: var(--color-muted);
-  line-height: 1.7;
+  font-size: 0.75rem;
+  line-height: 1.55;
+}
+.login-notice,
+.login-error {
+  margin: 0 0 16px;
+  padding: 10px 12px;
+  border-left: 2px solid var(--color-accent);
+  background: var(--color-info);
+  color: var(--color-muted);
+  font-size: 0.78rem;
+  line-height: 1.55;
+}
+.login-error {
+  border-left-color: #a43e3e;
+  background: #fbf1f0;
+  color: #8d3030;
+}
+.login-form {
+  display: grid;
+  gap: 11px;
+}
+.login-field {
+  display: grid;
+  gap: 6px;
+}
+.login-field > span {
+  color: var(--color-ink);
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+.login-field input {
+  width: 100%;
+  height: 38px;
+  padding: 8px 11px;
+  border: 1px solid var(--color-line);
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.86);
+  color: var(--color-ink);
+  font-size: 0.86rem;
+}
+.login-field input:focus {
+  border-color: var(--color-accent);
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(8, 127, 140, 0.12);
+}
+.login-submit {
+  display: inline-flex;
+  height: 39px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 4px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--color-accent);
+  color: #fff;
+  font-size: 0.86rem;
+  font-weight: 750;
+}
+.login-submit:hover:not(:disabled) {
+  background: var(--color-ink);
+}
+.login-submit:disabled {
+  cursor: wait;
+  opacity: 0.6;
 }
 .login-demo {
-  margin-top: 34px;
-  padding-top: 24px;
+  margin-top: 16px;
+  padding-top: 14px;
   border-top: 1px solid var(--color-line);
 }
-.login-demo h2 {
-  margin-bottom: 6px;
-  font-size: 1rem;
-}
-.login-demo > p {
-  color: var(--color-muted);
-  font-size: 0.78rem;
-}
-.login-demo__list {
-  display: grid;
-  gap: 8px;
-  margin-top: 16px;
-}
-.login-demo__account {
+.login-demo__heading {
   display: flex;
-  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: 8px 16px;
-  min-height: 48px;
-  padding: 10px 12px;
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-sm);
-  background: var(--color-surface);
-  text-align: left;
+  margin-bottom: 8px;
 }
-.login-demo__account:hover {
-  border-color: var(--color-accent);
+.login-demo__heading h2 {
+  margin: 0;
+  font-size: 0.73rem;
 }
-.login-demo__account strong {
-  font-size: 0.82rem;
-}
-.login-demo__account span {
+.login-demo__heading span {
   color: var(--color-muted);
+  font-size: 0.66rem;
+}
+.login-demo__select select {
+  width: 100%;
+  height: 34px;
+  padding: 5px 8px;
+  border: 1px solid rgba(18, 43, 61, 0.12);
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.56);
+  color: var(--color-ink);
   font-size: 0.72rem;
 }
-@media (max-width: 860px) {
-  .login-page {
-    grid-template-columns: 1fr;
+.login-card__foot {
+  margin: 14px 0 0;
+  color: var(--color-muted);
+  font-size: 0.62rem;
+  line-height: 1.55;
+}
+.login-footer {
+  position: absolute;
+  right: clamp(24px, 5vw, 72px);
+  bottom: clamp(24px, 4vw, 46px);
+  left: clamp(24px, 5vw, 72px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 0.64rem;
+}
+.login-footer p {
+  margin: 0;
+}
+.login-dots {
+  display: flex;
+  gap: 8px;
+}
+.login-dots button {
+  width: 28px;
+  height: 3px;
+  padding: 0;
+  border: 0;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.28);
+}
+.login-dots button[aria-current="true"] {
+  background: #fff;
+}
+@keyframes login-drift {
+  from {
+    transform: scale(1.02);
+  }
+  to {
+    transform: scale(1.09);
+  }
+}
+@media (max-width: 900px) {
+  .login-shell {
+    justify-content: center;
+    padding-top: 100px;
+    padding-bottom: 72px;
   }
   .login-brand {
-    min-height: auto;
-    gap: 32px;
+    top: 28px;
   }
-  .login-brand__name {
-    margin-block: 20px;
-    font-size: clamp(3rem, 16vw, 5rem);
+  .login-footer {
+    bottom: 18px;
   }
-  .login-brand__note {
+  .login-footer > p {
     display: none;
+  }
+}
+@media (max-width: 560px) {
+  .login-page {
+    min-height: 100dvh;
+  }
+  .login-shell {
+    padding: 82px 16px 50px;
+  }
+  .login-brand {
+    left: 16px;
+  }
+  .login-card {
+    width: 100%;
+    max-height: none;
+    padding: 22px 18px;
+    border-radius: 6px;
+  }
+  .login-field input {
+    height: 42px;
+  }
+  .login-submit {
+    height: 44px;
+  }
+  .login-demo__heading span {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .login-background :deep(.swiper-slide-active img) {
+    animation: none;
   }
 }
 </style>

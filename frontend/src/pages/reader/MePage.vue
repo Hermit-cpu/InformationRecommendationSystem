@@ -114,9 +114,13 @@ const entries = [
         <h2>账号与安全</h2>
         <p>修改密码会撤销当前会话。模拟模式不接受或持久保存真实凭据。</p>
       </div>
-      <RouterLink class="ui-button" to="/settings/password"
-        >修改密码</RouterLink
+      <button
+        class="ui-button"
+        type="button"
+        @click="auth.openPasswordDialog()"
       >
+        修改密码
+      </button>
     </section>
   </section>
 </template>

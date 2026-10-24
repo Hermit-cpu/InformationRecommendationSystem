@@ -9,7 +9,9 @@
   --color-backdrop: rgb(18 43 61 / 36%);
   --font-ui: Inter, "Segoe UI", "Microsoft YaHei", sans-serif;
   --font-reading: Georgia, "Times New Roman", serif;
-  --content-max: 1320px;
+  --content-max: 1280px;
   --radius-sm: 5px;
   --space-page: clamp(18px, 3vw, 40px);
+  --control-height: 38px;
+  --control-height-touch: 44px;
 }

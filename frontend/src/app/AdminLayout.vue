@@ -51,11 +51,13 @@ async function signOut() {
         >THE READER <span>ADMIN</span></RouterLink
       >
       <div class="admin-topbar__meta">
-        <span class="simulation-label">模拟数据 · 非真实统计</span>
-        <span>{{ auth.user?.display_name }}</span>
+        <span class="simulation-label">模拟环境 · 非真实数据</span>
+        <span class="admin-topbar__identity">{{
+          auth.user?.display_name
+        }}</span>
         <RouterLink class="admin-topbar__link" to="/">返回阅读端</RouterLink>
         <button class="admin-topbar__link" type="button" @click="signOut">
-          退出
+          退出登录
         </button>
       </div>
     </header>
@@ -124,24 +126,43 @@ async function signOut() {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px 18px;
-  font-size: 0.76rem;
+  gap: 10px 18px;
+  font-size: 0.75rem;
+  line-height: 1;
+}
+.admin-topbar__identity {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  color: var(--color-surface);
+  white-space: nowrap;
 }
 .admin-topbar__link {
-  min-height: 36px;
-  padding: 4px;
+  display: inline-flex;
+  height: 28px;
+  min-height: 0;
+  align-items: center;
+  padding: 0 2px;
   border: 0;
   background: transparent;
   color: #c3d0d7;
+  font-size: 0.75rem;
+  line-height: 1;
   text-decoration: none;
+  white-space: nowrap;
 }
 .admin-topbar__link:hover {
   color: var(--color-surface);
 }
 .admin-topbar .simulation-label {
+  height: 28px;
+  min-height: 28px;
+  padding-inline: 9px;
+  align-items: center;
   border-color: #405563;
   background: #223c4c;
   color: var(--color-surface);
+  line-height: 1;
 }
 .admin-body {
   display: grid;

@@ -6,6 +6,7 @@ import { services } from "../services";
 export const useAuthStore = defineStore("auth", () => {
   const session = ref<Session | null>(null);
   const loading = ref(false);
+  const passwordDialogOpen = ref(false);
   let initialised = false;
 
   const user = computed<UserAccount | null>(() => session.value?.user ?? null);
@@ -34,6 +35,7 @@ export const useAuthStore = defineStore("auth", () => {
 
   async function login(username: string, password: string): Promise<Session> {
     loading.value = true;
+    passwordDialogOpen.value = false;
     try {
       session.value = await services.auth.login({ username, password });
       return session.value;
@@ -44,11 +46,20 @@ export const useAuthStore = defineStore("auth", () => {
 
   async function logout(): Promise<void> {
     await services.auth.logout();
+    passwordDialogOpen.value = false;
     session.value = {
       authenticated: false,
       user: null,
       must_change_password: false,
     };
+  }
+
+  function openPasswordDialog(): void {
+    passwordDialogOpen.value = true;
+  }
+
+  function closePasswordDialog(): void {
+    passwordDialogOpen.value = false;
   }
 
   async function changePassword(
@@ -59,6 +70,7 @@ export const useAuthStore = defineStore("auth", () => {
       current_password: currentPassword,
       new_password: newPassword,
     });
+    passwordDialogOpen.value = false;
     session.value = {
       authenticated: false,
       user: null,
@@ -67,6 +79,7 @@ export const useAuthStore = defineStore("auth", () => {
   }
 
   function clear(): void {
+    passwordDialogOpen.value = false;
     session.value = {
       authenticated: false,
       user: null,
@@ -78,6 +91,7 @@ export const useAuthStore = defineStore("auth", () => {
   return {
     session,
     loading,
+    passwordDialogOpen,
     user,
     authenticated,
     mustChangePassword,
@@ -85,6 +99,8 @@ export const useAuthStore = defineStore("auth", () => {
     initialize,
     login,
     logout,
+    openPasswordDialog,
+    closePasswordDialog,
     changePassword,
     clear,
   };

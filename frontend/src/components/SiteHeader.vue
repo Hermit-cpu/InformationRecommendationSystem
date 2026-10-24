@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
+import { Search } from "@lucide/vue";
 
 const sections = [
   { code: "", label: "最新" },
@@ -75,7 +76,9 @@ function selectSection(code: string) {
           autocomplete="off"
           placeholder="Search English coverage"
         />
-        <button type="submit" aria-label="搜索报道">搜索</button>
+        <button type="submit" aria-label="搜索报道">
+          <Search :size="16" aria-hidden="true" />
+        </button>
       </form>
     </div>
 

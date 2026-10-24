@@ -185,8 +185,12 @@ describe("article workspace", () => {
     expect(wrapper.text()).toContain("A fictional paragraph.");
     expect(wrapper.text()).toContain("Fictional caption.");
     expect(wrapper.text()).toContain("原始来源");
-    expect(wrapper.text()).toContain("尚未生成解读");
-    expect(wrapper.text()).toContain("不会自动调用模型");
+    expect(wrapper.get('[data-action="open-ai"]').text()).toContain(
+      "AI 阅读助手",
+    );
+    expect(wrapper.get('[data-action="open-note"]').text()).toContain(
+      "我的笔记",
+    );
     expect(wrapper.text()).not.toContain("AI结论");
     expect(services.reading.open).toHaveBeenCalledExactlyOnceWith(
       ARTICLE_ID,
@@ -310,23 +314,12 @@ describe("article workspace", () => {
     expect(wrapper.get("h1").text()).toBe("Fictional tidal laboratory report");
   });
 
-  it("exposes readable content and aside panes for narrow screens", async () => {
+  it("keeps AI and notes as independent article tools", async () => {
     const { wrapper } = await mountArticle();
-    const tabs = wrapper.findAll('.article-pane-tabs [role="tab"]');
-    expect(tabs).toHaveLength(2);
-    expect(tabs[0].attributes("aria-selected")).toBe("true");
-    await tabs[1].trigger("click");
-    expect(wrapper.get('[data-pane="aside"]').attributes("data-pane")).toBe(
-      "aside",
-    );
-    expect(tabs[1].attributes("aria-selected")).toBe("true");
-    const assistTabs = wrapper.findAll('.assist__tabs [role="tab"]');
-    expect(assistTabs.map((tab) => tab.text())).toEqual([
-      "AI 解读",
-      "背景术语",
-      "我的笔记",
-      "材料范围",
-    ]);
+    expect(wrapper.find('[data-action="open-ai"]').exists()).toBe(true);
+    expect(wrapper.find('[data-action="open-note"]').exists()).toBe(true);
+    expect(wrapper.find(".article-pane-tabs").exists()).toBe(false);
+    expect(wrapper.find(".assist").exists()).toBe(false);
   });
 
   it("opens only a disclosure dialog for video placeholders", async () => {

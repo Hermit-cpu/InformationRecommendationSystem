@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Example A Wire</title>
+    <link>https://example-a.test/</link>
+    <description>Fictional fixture feed for offline tests (second run)</description>
+    <item>
+      <title>Tidal Station Reports Record Output After Upgrade</title>
+      <link>https://example-a.test/news/tidal-station</link>
+      <guid isPermaLink="false">a-entry-1</guid>
+      <pubDate>Mon, 20 Oct 2026 08:00:00 GMT</pubDate>
+      <category>Technology</category>
+      <description>The same guid with an edited title and summary, which must create a new version.</description>
+      <enclosure url="https://example-a.test/img/tidal.jpg" type="image/jpeg" length="1000"/>
+    </item>
+    <item>
+      <title>Night Transit Cooperative Publishes Undated Field Notes</title>
+      <link>https://example-a.test/news/night-transit</link>
+      <guid isPermaLink="false">a-entry-2</guid>
+      <category>Science</category>
+      <description>A made-up transit group shared notes without a publish date, exercising the missing-date path.</description>
+    </item>
+  </channel>
+</rss>

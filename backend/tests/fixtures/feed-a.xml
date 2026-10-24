@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Example A Wire</title>
+    <link>https://example-a.test/</link>
+    <description>Fictional fixture feed for offline tests</description>
+    <item>
+      <title>Tidal Station Reports Steady Output</title>
+      <link>https://example-a.test/news/tidal-station</link>
+      <guid isPermaLink="false">a-entry-1</guid>
+      <pubDate>Mon, 20 Oct 2026 08:00:00 GMT</pubDate>
+      <category>Technology</category>
+      <description>A fictional coastal facility described stable generation across the week, used only as test data.</description>
+      <enclosure url="https://example-a.test/img/tidal.jpg" type="image/jpeg" length="1000"/>
+    </item>
+    <item>
+      <title>Night Transit Cooperative Publishes Undated Field Notes</title>
+      <link>https://example-a.test/news/night-transit</link>
+      <guid isPermaLink="false">a-entry-2</guid>
+      <category>Science</category>
+      <description>A made-up transit group shared notes without a publish date, exercising the missing-date path.</description>
+    </item>
+    <item>
+      <link>https://example-a.test/news/untitled</link>
+      <guid isPermaLink="false">a-entry-3</guid>
+      <description>This entry intentionally has no title and must be rejected.</description>
+    </item>
+    <item>
+      <title>Tidal Station Reports Steady Output (Syndicated Copy)</title>
+      <link>https://example-a.test/news/tidal-station</link>
+      <guid isPermaLink="false">a-entry-4</guid>
+      <pubDate>Mon, 20 Oct 2026 08:00:00 GMT</pubDate>
+      <description>Duplicate of entry 1 with the same URL and a different guid.</description>
+    </item>
+  </channel>
+</rss>

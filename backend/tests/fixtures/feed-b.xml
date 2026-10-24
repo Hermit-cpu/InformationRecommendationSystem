@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Example B Review</title>
+    <link>https://example-b.test/</link>
+    <description>Second fictional fixture source</description>
+    <item>
+      <title>Tidal Station Reports Steady Output</title>
+      <link>https://example-a.test/news/tidal-station</link>
+      <guid isPermaLink="false">b-entry-1</guid>
+      <pubDate>Mon, 20 Oct 2026 09:00:00 GMT</pubDate>
+      <category>Technology</category>
+      <description>A different source reporting the same URL, which must merge as an additional origin instead of a new article.</description>
+    </item>
+    <item>
+      <title>River Atlas Maps Seasonal Flooding</title>
+      <link>https://example-b.test/news/river-atlas</link>
+      <guid isPermaLink="false">b-entry-2</guid>
+      <pubDate>Tue, 21 Oct 2026 10:00:00 GMT</pubDate>
+      <category>Environment</category>
+      <description>A fictional watershed study used to exercise topic filtering and search.</description>
+    </item>
+  </channel>
+</rss>

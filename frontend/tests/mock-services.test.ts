@@ -14,6 +14,24 @@ function jsonResponse(
   });
 }
 
+/** 队列式 fetch 桩：写请求前的 /auth/csrf 预检直接发放令牌。 */
+function queueFetch(responses: Response[]) {
+  const calls: string[] = [];
+  const fetchFn = vi.fn(async (input: RequestInfo | URL) => {
+    calls.push(String(input));
+    if (String(input) === "/api/v1/auth/csrf") {
+      return jsonResponse({
+        csrf_token: "fixed-csrf-token",
+        expires_in: 600,
+      });
+    }
+    const response = responses.shift();
+    if (!response) throw new Error("Unexpected request");
+    return response;
+  }) as unknown as typeof fetch;
+  return { fetchFn, calls };
+}
+
 describe("mock reader services", () => {
   it("provides deterministic, unique filter options matching catalog articles without sharing mutable fixtures", async () => {
     const services = createMockServices();
@@ -342,17 +360,12 @@ describe("http reader service boundary", () => {
       }),
       jsonResponse(completedSnapshot),
     ];
-    const calls: string[] = [];
-    const fetchFn = vi.fn(async (input: RequestInfo | URL) => {
-      calls.push(String(input));
-      const response = responses.shift();
-      if (!response) throw new Error("Unexpected request");
-      return response;
-    }) as unknown as typeof fetch;
+    const { fetchFn, calls } = queueFetch(responses);
     const services = createHttpServices({ fetchFn, pollIntervalMs: 0 });
 
     await expect(services.feed.refresh()).resolves.toEqual(completedSnapshot);
     expect(calls).toEqual([
+      "/api/v1/auth/csrf",
       "/api/v1/me/recommendation-snapshots",
       `/api/v1/me/jobs/${jobId}`,
       `/api/v1/me/jobs/${jobId}`,
@@ -384,13 +397,7 @@ describe("http reader service boundary", () => {
           error_code: errorCode,
         }),
       ];
-      const calls: string[] = [];
-      const fetchFn = vi.fn(async (input: RequestInfo | URL) => {
-        calls.push(String(input));
-        const response = responses.shift();
-        if (!response) throw new Error("Unexpected request");
-        return response;
-      }) as unknown as typeof fetch;
+      const { fetchFn, calls } = queueFetch(responses);
       const services = createHttpServices({ fetchFn, pollIntervalMs: 0 });
 
       await expect(services.feed.refresh()).rejects.toMatchObject({
@@ -398,6 +405,7 @@ describe("http reader service boundary", () => {
         code: expectedCode,
       });
       expect(calls).toEqual([
+        "/api/v1/auth/csrf",
         "/api/v1/me/recommendation-snapshots",
         `/api/v1/me/jobs/${jobId}`,
       ]);
@@ -421,13 +429,7 @@ describe("http reader service boundary", () => {
         error_code: null,
       }),
     ];
-    const calls: string[] = [];
-    const fetchFn = vi.fn(async (input: RequestInfo | URL) => {
-      calls.push(String(input));
-      const response = responses.shift();
-      if (!response) throw new Error("Unexpected request");
-      return response;
-    }) as unknown as typeof fetch;
+    const { fetchFn, calls } = queueFetch(responses);
     const services = createHttpServices({
       fetchFn,
       pollIntervalMs: 0,
@@ -440,6 +442,7 @@ describe("http reader service boundary", () => {
       retryable: true,
     });
     expect(calls).toEqual([
+      "/api/v1/auth/csrf",
       "/api/v1/me/recommendation-snapshots",
       `/api/v1/me/jobs/${jobId}`,
       `/api/v1/me/jobs/${jobId}`,
@@ -457,13 +460,7 @@ describe("http reader service boundary", () => {
         error_code: null,
       }),
     ];
-    const calls: string[] = [];
-    const fetchFn = vi.fn(async (input: RequestInfo | URL) => {
-      calls.push(String(input));
-      const response = responses.shift();
-      if (!response) throw new Error("Unexpected request");
-      return response;
-    }) as unknown as typeof fetch;
+    const { fetchFn, calls } = queueFetch(responses);
     const services = createHttpServices({ fetchFn, pollIntervalMs: 0 });
 
     await expect(services.feed.refresh()).rejects.toMatchObject({
@@ -472,6 +469,7 @@ describe("http reader service boundary", () => {
       retryable: true,
     });
     expect(calls).toEqual([
+      "/api/v1/auth/csrf",
       "/api/v1/me/recommendation-snapshots",
       `/api/v1/me/jobs/${jobId}`,
     ]);
@@ -503,13 +501,7 @@ describe("http reader service boundary", () => {
         warnings: [],
       }),
     ];
-    const calls: string[] = [];
-    const fetchFn = vi.fn(async (input: RequestInfo | URL) => {
-      calls.push(String(input));
-      const response = responses.shift();
-      if (!response) throw new Error("Unexpected request");
-      return response;
-    }) as unknown as typeof fetch;
+    const { fetchFn, calls } = queueFetch(responses);
     const services = createHttpServices({ fetchFn, pollIntervalMs: 0 });
 
     await expect(services.feed.refresh()).rejects.toMatchObject({
@@ -518,6 +510,7 @@ describe("http reader service boundary", () => {
       retryable: true,
     });
     expect(calls).toEqual([
+      "/api/v1/auth/csrf",
       "/api/v1/me/recommendation-snapshots",
       `/api/v1/me/jobs/${jobId}`,
       `/api/v1/me/recommendation-snapshots/${snapshotId}`,

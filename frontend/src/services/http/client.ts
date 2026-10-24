@@ -129,15 +129,69 @@ export function createHttpServices(
   const pollIntervalMs = options.pollIntervalMs ?? 1_000;
   const maxPollAttempts = options.maxPollAttempts ?? 60;
   const worldSnapshotIds = new Set<UUID>();
+  let csrfToken: string | null = null;
+
+  // 防伪预检走独立通道，失败不解读为会话过期（登录被拒≠会话过期）
+  async function ensureCsrf(): Promise<string> {
+    if (csrfToken) return csrfToken;
+    const body = await rawRequest<{ csrf_token: string }>("/auth/csrf");
+    csrfToken = body.csrf_token;
+    return csrfToken;
+  }
+
+  async function rawRequest<T>(path: string): Promise<T> {
+    const response = await fetchFn(`${baseUrl}${path}`, {
+      credentials: "include",
+      headers: { accept: "application/json" },
+    });
+    const text = await response.text();
+    let body: unknown = null;
+    if (text) {
+      body = JSON.parse(text);
+    }
+    if (!response.ok) {
+      const problem = (body ?? {}) as Partial<Problem>;
+      throw new ReaderServiceError(
+        {
+          type: typeof problem.type === "string" ? problem.type : "about:blank",
+          title:
+            typeof problem.title === "string"
+              ? problem.title
+              : response.statusText || "Request failed",
+          status: response.status,
+          code: typeof problem.code === "string" ? problem.code : "HTTP_ERROR",
+          detail:
+            typeof problem.detail === "string"
+              ? problem.detail
+              : "The HTTP request failed.",
+          request_id:
+            typeof problem.request_id === "string"
+              ? problem.request_id
+              : (response.headers.get("x-request-id") ?? "unknown"),
+          retryable:
+            typeof problem.retryable === "boolean"
+              ? problem.retryable
+              : response.status === 429 || response.status === 503,
+        },
+        retryAfter(response),
+      );
+    }
+    return body as T;
+  }
 
   async function requestMeta<T>(
     path: string,
     init: RequestInit = {},
+    retryOnCsrf = true,
   ): Promise<{ body: T; response: Response }> {
     const headers = new Headers(init.headers);
     headers.set("accept", "application/json");
     if (init.body !== undefined && !headers.has("content-type")) {
       headers.set("content-type", "application/json");
+    }
+    const method = (init.method ?? "GET").toUpperCase();
+    if (method !== "GET" && method !== "HEAD") {
+      headers.set("x-csrf-token", await ensureCsrf());
     }
     const response = await fetchFn(`${baseUrl}${path}`, {
       ...init,
@@ -156,9 +210,20 @@ export function createHttpServices(
     }
     if (!response.ok) {
       if (response.status === 401 && path !== "/auth/login") {
+        csrfToken = null;
         window.dispatchEvent(new Event("reader:unauthorized"));
       }
       const problem = (body ?? {}) as Partial<Problem>;
+      if (
+        response.status === 403 &&
+        problem.code === "CSRF_INVALID" &&
+        retryOnCsrf &&
+        method !== "GET" &&
+        method !== "HEAD"
+      ) {
+        csrfToken = null;
+        return requestMeta<T>(path, init, false);
+      }
       throw new ReaderServiceError(
         {
           type: typeof problem.type === "string" ? problem.type : "about:blank",
@@ -195,6 +260,11 @@ export function createHttpServices(
         request_id: response.headers.get("x-request-id") ?? "unknown",
         retryable: false,
       });
+    }
+    // 登录成功会轮换会话并返回新的防伪令牌
+    if (path === "/auth/login") {
+      const token = (body as { csrf_token?: unknown } | null)?.csrf_token;
+      if (typeof token === "string") csrfToken = token;
     }
     return { body: body as T, response };
   }

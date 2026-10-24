@@ -1,3 +1,11 @@
+/**
+ * 模拟数据层（阶段1—3验收用）。
+ *
+ * 边界：正式应用默认 VITE_DATA_MODE=http，从不加载本模块；
+ * 本层仅由前端单测（.env.test）与 e2e（.env.demo）显式启用，
+ * 以及阶段6前的 AI 场景演示。禁止在真实模式失败时回退到这里。
+ * 阶段6完成 AI 真实接入、e2e 迁移到真实后端后整体删除本目录。
+ */
 import type { ArticleCard, ArticleDetail } from "../../contracts/article";
 import type { CursorPage, UUID } from "../../contracts/common";
 import type { FeedSnapshot } from "../../contracts/feed";

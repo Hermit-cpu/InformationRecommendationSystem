@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { createMockServices } from "../src/services/mock/services";
+import {
+  ADMIN_DEMO_PASS,
+  READER_DEMO_PASS,
+} from "../src/services/demo-accounts";
 
 async function adminServices() {
   const services = createMockServices();
-  await services.auth.login({ username: "admin", password: "admin-demo" });
+  await services.auth.login({ username: "admin", password: ADMIN_DEMO_PASS });
   return services;
 }
 
@@ -12,7 +16,7 @@ describe("admin authorization and service boundaries", () => {
     const services = createMockServices();
     await services.auth.login({
       username: "reader-a",
-      password: "reader-demo",
+      password: READER_DEMO_PASS,
     });
     await expect(services.admin.overview()).rejects.toMatchObject({
       status: 403,

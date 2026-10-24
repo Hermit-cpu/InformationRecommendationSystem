@@ -1,3 +1,4 @@
+import { READER_DEMO_PASS } from "../src/services/demo-accounts";
 import { createPinia, setActivePinia } from "pinia";
 import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -89,7 +90,7 @@ beforeEach(async () => {
   vi.restoreAllMocks();
   await services.auth.login({
     username: "reader-a",
-    password: "reader-demo",
+    password: READER_DEMO_PASS,
   });
   vi.spyOn(services.reading, "detail").mockResolvedValue(detail());
   vi.spyOn(services.reading, "similar").mockResolvedValue([]);

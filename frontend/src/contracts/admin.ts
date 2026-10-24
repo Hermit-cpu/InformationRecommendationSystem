@@ -19,7 +19,8 @@ export interface IngestBatch {
 }
 
 export interface AdminOverview {
-  simulated: true;
+  /** 模拟层返回 true；真实后端返回 false，页面据此区分数据来源。 */
+  simulated: boolean;
   generated_at: ISODateTime;
   source_count: number;
   active_source_count: number;
@@ -76,7 +77,8 @@ export interface QualityCount {
 }
 
 export interface QualityReport {
-  simulated: true;
+  /** 模拟层返回 true；真实后端返回 false。 */
+  simulated: boolean;
   scope: "global" | "batch";
   batch_id: UUID | null;
   quality_version: string;

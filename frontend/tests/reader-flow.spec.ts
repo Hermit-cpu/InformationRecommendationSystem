@@ -1,9 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
+import {
+  ADMIN_DEMO_PASS,
+  READER_DEMO_PASS,
+} from "../src/services/demo-accounts";
 
 async function login(
   page: Page,
   username = "reader-a",
-  password = "reader-demo",
+  password = READER_DEMO_PASS,
   target = "/",
 ) {
   await page.goto(target);
@@ -34,7 +38,7 @@ test("home, article and return preserve the reading path", async ({ page }) => {
 test("discover applies search, topic and sorting without losing criteria", async ({
   page,
 }) => {
-  await login(page, "reader-a", "reader-demo", "/discover");
+  await login(page, "reader-a", READER_DEMO_PASS, "/discover");
   await expect(page.getByRole("heading", { name: "发现报道" })).toBeVisible();
   const filters = page.locator(".discover-filters");
   await filters.getByLabel("英文关键词").fill("tidal");
@@ -46,7 +50,7 @@ test("discover applies search, topic and sorting without losing criteria", async
 });
 
 test("personal note edits and returns to the notes list", async ({ page }) => {
-  await login(page, "reader-a", "reader-demo", "/notes");
+  await login(page, "reader-a", READER_DEMO_PASS, "/notes");
   await expect(page.getByRole("heading", { name: "个人笔记" })).toBeVisible();
   await page.getByRole("button", { name: "打开并编辑" }).first().click();
   await expect(page).toHaveURL(/panel=note/);
@@ -63,7 +67,7 @@ test("personal note edits and returns to the notes list", async ({ page }) => {
 test("favorites use compact group navigation and accessible action menus", async ({
   page,
 }) => {
-  await login(page, "reader-a", "reader-demo", "/favorites");
+  await login(page, "reader-a", READER_DEMO_PASS, "/favorites");
   await expect(page.getByRole("heading", { name: "收藏与分组" })).toBeVisible();
   await expect(
     page.getByRole("navigation", { name: "收藏分组" }),
@@ -79,7 +83,7 @@ test("favorites use compact group navigation and accessible action menus", async
 test("unsaved note blocks navigation until the user decides", async ({
   page,
 }) => {
-  await login(page, "reader-a", "reader-demo", "/notes");
+  await login(page, "reader-a", READER_DEMO_PASS, "/notes");
   await page.getByRole("button", { name: "打开并编辑" }).first().click();
   const editor = page.getByLabel("我的理解与疑问");
   await editor.fill("尚未保存的模拟草稿。");
@@ -98,7 +102,7 @@ test("AI explanation is explicit and supports one follow-up", async ({
   await login(
     page,
     "reader-a",
-    "reader-demo",
+    READER_DEMO_PASS,
     "/articles/10000000-0000-4000-8000-000000000001",
   );
   await page.getByRole("button", { name: "AI 阅读助手", exact: true }).click();
@@ -123,7 +127,7 @@ test("AI simulation states and model validation failures are explicit", async ({
   await login(
     page,
     "reader-a",
-    "reader-demo",
+    READER_DEMO_PASS,
     "/articles/10000000-0000-4000-8000-000000000001",
   );
   await page.getByRole("button", { name: "AI 阅读助手", exact: true }).click();
@@ -141,7 +145,7 @@ test("AI simulation states and model validation failures are explicit", async ({
 
   await page.goto("/settings/model");
   await page.getByLabel("账号").fill("reader-a");
-  await page.getByLabel("密码").fill("reader-demo");
+  await page.getByLabel("密码").fill(READER_DEMO_PASS);
   await page.getByRole("button", { name: "登录", exact: true }).click();
   await page.getByLabel("服务基础地址").fill("https://fail.example.invalid/v1");
   await page.getByLabel("更新演示密钥（留空保留）").fill("demo-new-key");
@@ -165,7 +169,7 @@ test("negative feedback hides the current feed item without renumbering", async 
 test("admin can edit a source, inspect origins and request cancellation", async ({
   page,
 }) => {
-  await login(page, "admin", "admin-demo", "/admin/sources");
+  await login(page, "admin", ADMIN_DEMO_PASS, "/admin/sources");
   await page.getByRole("button", { name: "编辑", exact: true }).first().click();
   const editDialog = page.getByRole("dialog", { name: /编辑来源/ });
   await editDialog.getByLabel("采集周期").fill("0 */10 * * *");
@@ -189,7 +193,7 @@ test("admin can edit a source, inspect origins and request cancellation", async 
 test("reader cannot enter admin and admin receives the separate workspace", async ({
   page,
 }) => {
-  await login(page, "reader-a", "reader-demo", "/admin");
+  await login(page, "reader-a", READER_DEMO_PASS, "/admin");
   await expect(
     page.getByRole("heading", { name: "当前账号不能进入这个工作区" }),
   ).toBeVisible();
@@ -197,7 +201,7 @@ test("reader cannot enter admin and admin receives the separate workspace", asyn
   await page.getByRole("button", { name: "返回我的" }).click();
   await page.getByRole("button", { name: "退出登录" }).click();
   await page.getByLabel("账号").fill("admin");
-  await page.getByLabel("密码").fill("admin-demo");
+  await page.getByLabel("密码").fill(ADMIN_DEMO_PASS);
   await page.getByRole("button", { name: "登录", exact: true }).click();
   await expect(page).toHaveURL(/\/admin$/);
   await expect(page.getByRole("heading", { name: "管理总览" })).toBeVisible();
@@ -208,7 +212,7 @@ test("reader cannot enter admin and admin receives the separate workspace", asyn
 test("password change is a dismissible dialog for normal accounts", async ({
   page,
 }) => {
-  await login(page, "reader-a", "reader-demo", "/me");
+  await login(page, "reader-a", READER_DEMO_PASS, "/me");
   await page.getByRole("button", { name: "修改密码" }).click();
   await expect(page.getByRole("dialog", { name: "修改密码" })).toBeVisible();
   await expect(page).toHaveURL(/\/me$/);
@@ -220,10 +224,10 @@ test("password change is a dismissible dialog for normal accounts", async ({
 test("temporary password account must change password before reading", async ({
   page,
 }) => {
-  await login(page, "reader-b", "reader-demo");
+  await login(page, "reader-b", READER_DEMO_PASS);
   await expect(page.getByRole("dialog", { name: "设置新密码" })).toBeVisible();
   await expect(page.getByRole("button", { name: "关闭对话框" })).toBeHidden();
-  await page.getByLabel("当前密码").fill("reader-demo");
+  await page.getByLabel("当前密码").fill(READER_DEMO_PASS);
   await page.getByLabel("新密码", { exact: true }).fill("reader-b-new");
   await page.getByLabel("再次输入新密码").fill("reader-b-new");
   await page.getByRole("button", { name: "保存并重新登录" }).click();

@@ -1,12 +1,19 @@
 import { describe, expect, it } from "vitest";
 import { createMockServices } from "../src/services/mock/services";
+import {
+  MOCK_MODEL_KEY,
+  READER_DEMO_PASS,
+} from "../src/services/demo-accounts";
 
 const ARTICLE = "10000000-0000-4000-8000-000000000001";
 const ARTICLE_TWO = "10000000-0000-4000-8000-000000000002";
 
 async function asReaderA() {
   const services = createMockServices();
-  await services.auth.login({ username: "reader-a", password: "reader-demo" });
+  await services.auth.login({
+    username: "reader-a",
+    password: READER_DEMO_PASS,
+  });
   return services;
 }
 
@@ -26,7 +33,7 @@ describe("account and personal library mock services", () => {
     const services = createMockServices();
     const readerA = await services.auth.login({
       username: "reader-a",
-      password: "reader-demo",
+      password: READER_DEMO_PASS,
     });
     expect(readerA.user?.username).toBe("reader-a");
     const favorite = await services.library.addFavorite(ARTICLE);
@@ -36,7 +43,7 @@ describe("account and personal library mock services", () => {
     await services.auth.logout();
     await services.auth.login({
       username: "reader-b",
-      password: "reader-demo",
+      password: READER_DEMO_PASS,
     });
     const readerBFavorites = await services.library.listFavorites({});
     const readerBNote = await services.library.getNote(ARTICLE_TWO);
@@ -106,7 +113,7 @@ describe("AI mock services", () => {
     const services = createMockServices();
     await services.auth.login({
       username: "reader-b",
-      password: "reader-demo",
+      password: READER_DEMO_PASS,
     });
     const detail = await services.reading.detail(ARTICLE);
     await expect(
@@ -207,7 +214,7 @@ describe("AI mock services", () => {
         protocol: "openai_chat_completions",
         base_url: "https://fail.example.invalid/v1",
         model_name: "fictional-demo-model",
-        api_key: "demo-key",
+        api_key: MOCK_MODEL_KEY,
         acknowledge_possible_usage: false,
       },
       current?.etag ?? null,

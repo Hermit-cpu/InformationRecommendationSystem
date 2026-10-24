@@ -6,6 +6,7 @@ import type { Swiper as SwiperInstance } from "swiper";
 import { Autoplay, EffectFade } from "swiper/modules";
 import { ArrowRight, ShieldCheck } from "@lucide/vue";
 import { useAuthStore } from "../../stores/auth";
+import { DEMO_ACCOUNTS } from "../../services/demo-accounts";
 import "swiper/css";
 import "swiper/css/effect-fade";
 import mountain from "../../assets/login/mountain.webp";
@@ -56,12 +57,9 @@ const notice = computed(() => {
   return null;
 });
 
-const demoAccounts = [
-  { username: "reader-a", password: "reader-demo", label: "读者 A · 已有数据" },
-  { username: "reader-b", password: "reader-demo", label: "读者 B · 初次改密" },
-  { username: "admin", password: "admin-demo", label: "管理员 · 阅读与管理" },
-];
+const demoAccounts = DEMO_ACCOUNTS;
 const demoKey = ref("");
+const isMockData = import.meta.env.VITE_DATA_MODE === "mock";
 
 function safeReturnTo(): string {
   const value =
@@ -184,7 +182,11 @@ async function submit() {
           </button>
         </form>
 
-        <section class="login-demo" aria-labelledby="demo-title">
+        <section
+          v-if="isMockData"
+          class="login-demo"
+          aria-labelledby="demo-title"
+        >
           <div class="login-demo__heading">
             <h2 id="demo-title">固定模拟身份</h2>
             <span>点击填入</span>
@@ -205,7 +207,11 @@ async function submit() {
         </section>
 
         <p class="login-card__foot">
-          模拟演示，不连接真实账号系统。页面内容均为固定虚构数据。
+          {{
+            isMockData
+              ? "模拟演示，不连接真实账号系统。页面内容均为固定虚构数据。"
+              : "账号由管理员开通；首次登录需修改临时密码。"
+          }}
         </p>
       </main>
 

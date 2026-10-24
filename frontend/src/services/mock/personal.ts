@@ -29,6 +29,7 @@ import type {
   PreferencesServices,
 } from "../types";
 import { cardOf, clone, mockProblem } from "./shared";
+import { ADMIN_DEMO_PASS, READER_DEMO_PASS } from "../demo-accounts";
 
 interface MockUser extends UserAccount {
   password: string;
@@ -63,7 +64,7 @@ const USERS: MockUser[] = [
     roles: ["reader"],
     status: "active",
     must_change_password: false,
-    password: "reader-demo",
+    password: READER_DEMO_PASS,
   }),
   user(2, {
     username: "reader-b",
@@ -71,7 +72,7 @@ const USERS: MockUser[] = [
     roles: ["reader"],
     status: "active",
     must_change_password: true,
-    password: "reader-demo",
+    password: READER_DEMO_PASS,
   }),
   user(3, {
     username: "admin",
@@ -79,7 +80,7 @@ const USERS: MockUser[] = [
     roles: ["reader", "admin"],
     status: "active",
     must_change_password: false,
-    password: "admin-demo",
+    password: ADMIN_DEMO_PASS,
   }),
 ];
 

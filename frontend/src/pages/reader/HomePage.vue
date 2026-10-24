@@ -12,6 +12,25 @@ const route = useRoute();
 const router = useRouter();
 const reader = useReaderStore();
 
+// 文案按数据来源区分：mock 模式明确标注模拟，真实模式如实描述规则基线
+const isMockData = import.meta.env.VITE_DATA_MODE === "mock";
+const editionNote = computed(() =>
+  reader.activeKind === "personal"
+    ? isMockData
+      ? "一份有序的阅读提案。推荐理由为模拟示例。"
+      : "一份有序的阅读提案。推荐理由由当前算法配置计算生成。"
+    : isMockData
+      ? "编辑精选的模拟报道，不代表客观的全球重要性排序。"
+      : "按时间自动生成并叠加管理员精选，不代表客观重要性排序。",
+);
+const needsFirstSnapshot = computed(
+  () =>
+    reader.activeKind === "personal" &&
+    !reader.snapshot &&
+    !reader.loading &&
+    !reader.refreshing,
+);
+
 watch(
   () => route.fullPath,
   (path, previousPath) => {
@@ -88,13 +107,7 @@ function openArticle(articleId: UUID) {
                 : "从不同视角，阅读世界"
             }}
           </h1>
-          <p class="edition-heading__note">
-            {{
-              reader.activeKind === "personal"
-                ? "一份有序的阅读提案。推荐理由为模拟示例。"
-                : "编辑精选的模拟报道，不代表客观的全球重要性排序。"
-            }}
-          </p>
+          <p class="edition-heading__note">{{ editionNote }}</p>
           <p v-if="reader.topic" class="edition-heading__filter">
             当前栏目：{{ topicLabel }} · 保留原快照顺序
           </p>
@@ -124,6 +137,18 @@ function openArticle(articleId: UUID) {
               : "正在载入资讯…"
         }}
       </p>
+      <div v-if="needsFirstSnapshot" class="feed-state" role="status">
+        <p>还没有你的推荐名单：设置兴趣后生成，或直接按最新资讯生成。</p>
+        <button
+          class="feed-button"
+          data-action="first-refresh"
+          type="button"
+          :disabled="reader.refreshing || reader.loading"
+          @click="reader.refresh()"
+        >
+          生成我的推荐
+        </button>
+      </div>
       <div
         v-if="reader.error || reader.expired"
         class="feed-state feed-state--error"

@@ -31,7 +31,7 @@ async function importDataset(dataset: DatasetVersion) {
   try {
     const job = await services.admin.importDataset(dataset.id);
     dataset.status = "preparing";
-    notice.value = `已受理模拟导入任务 ${job.job_id}；完成前不能创建实验。`;
+    notice.value = `已受理导入任务 ${job.job_id}；完成前不能创建实验。`;
   } catch (cause) {
     error.value = messageOf(cause, "导入任务提交失败。");
   }
@@ -82,7 +82,7 @@ onMounted(load);
           type="button"
           @click="importDataset(dataset)"
         >
-          提交模拟导入
+          提交导入
         </button>
         <span
           v-else

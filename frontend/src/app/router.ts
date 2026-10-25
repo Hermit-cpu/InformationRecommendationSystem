@@ -148,6 +148,11 @@ const router = createRouter({
           component: () => import("../pages/admin/AdminAccountsPage.vue"),
         },
         {
+          path: "translation",
+          name: "admin-translation",
+          component: () => import("../pages/admin/AdminTranslationPage.vue"),
+        },
+        {
           path: ":pathMatch(.*)*",
           name: "admin-not-found",
           component: NotFoundPage,

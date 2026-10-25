@@ -55,6 +55,34 @@ def test_finish_with_wrong_lease_rejected(db_session):
         raise AssertionError("失联 worker 不应能覆盖任务结果")
 
 
+def test_expired_lease_is_reclaimed_and_old_worker_rejected(db_session):
+    from datetime import UTC, datetime, timedelta
+
+    from app.api.problems import ProblemError
+    from app.jobs.engine import claim_next_job, finish_job
+
+    job = _new_job(db_session)
+    db_session.commit()
+    claimed, old_lease = claim_next_job(db_session)
+    claimed.lease_until = datetime.now(UTC) - timedelta(seconds=1)
+    db_session.commit()
+
+    again, new_lease = claim_next_job(db_session)
+    assert again.id == claimed.id
+    assert again.attempt_no == 2
+    try:
+        finish_job(
+            db_session, again.id, old_lease, state="succeeded"
+        )
+    except ProblemError as exc:
+        assert exc.status == 409
+    else:
+        raise AssertionError("旧 worker 不应覆盖重新领取后的结果")
+    finish_job(db_session, again.id, new_lease, state="succeeded")
+    db_session.refresh(again)
+    assert again.state == "succeeded"
+
+
 def test_cancel_queued_job_immediately(db_session):
     job = _new_job(db_session)
     db_session.commit()
@@ -126,6 +154,50 @@ def test_ingest_idempotency_conflict(admin_client):
     )
     assert retried.status_code == 200
     assert retried.json()["job_id"] != first.json()["job_id"]
+
+
+def test_scheduler_creates_one_job_per_due_source(db_session):
+    from datetime import UTC, datetime, timedelta
+
+    from sqlalchemy import select
+
+    from app.jobs.scheduler import enqueue_due_sources
+    from app.models.catalog import Source
+    from app.models.jobs import Job
+
+    source = Source(
+        name="Scheduled",
+        feed_url="https://scheduled.test/rss",
+        enabled=True,
+        default_topic="world",
+        schedule={"expression": "* * * * *"},
+        policy={"rights": "summary_allowed"},
+        last_ingest_at=datetime.now(UTC) - timedelta(minutes=2),
+    )
+    db_session.add(source)
+    db_session.commit()
+
+    assert enqueue_due_sources(db_session) == 1
+    assert enqueue_due_sources(db_session) == 0
+    jobs = db_session.execute(
+        select(Job).where(Job.kind == "source_ingest")
+    ).scalars().all()
+    assert len(jobs) == 1
+
+
+def test_invalid_cron_is_rejected(admin_client):
+    response = admin_client.post(
+        "/api/v1/admin/sources",
+        json={
+            "name": "Bad Schedule",
+            "feed_url": "https://bad-schedule.test/rss",
+            "schedule": "every five minutes",
+            "rights_policy": "summary_allowed",
+        },
+        headers=write_headers(admin_client),
+    )
+    assert response.status_code == 422
+    assert response.json()["code"] == "SCHEDULE_INVALID"
 
 
 def test_private_job_not_visible_to_other_user(

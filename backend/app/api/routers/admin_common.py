@@ -67,12 +67,24 @@ def serialize_admin_job(job: Job) -> dict:
     }
 
 
-def recent_batches(db: DbSession, limit: int = 10) -> list[dict]:
+def recent_batches(
+    db: DbSession,
+    limit: int = 10,
+    *,
+    source_id=None,
+    state: str | None = None,
+) -> list[dict]:
+    conditions = [IngestBatch.id.is_not(None)]
+    if source_id is not None:
+        conditions.append(IngestBatch.source_id == source_id)
+    if state:
+        conditions.append(Job.state == state)
     rows = (
         db.execute(
             select(IngestBatch, Source, Job)
             .join(Source, IngestBatch.source_id == Source.id)
             .join(Job, IngestBatch.job_id == Job.id)
+            .where(*conditions)
             .order_by(IngestBatch.started_at.desc())
             .limit(limit)
         )

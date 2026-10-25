@@ -4,6 +4,8 @@ import type { ArticleCard as ArticleCardData } from "../../contracts/article";
 import type { RecommendationReason } from "../../contracts/feed";
 import type { UUID } from "../../contracts/common";
 import type { FeedKind } from "../../stores/reader";
+import { useLanguageStore } from "../../stores/language";
+import { isMockData } from "../../services/data-mode";
 
 const props = withDefaults(
   defineProps<{
@@ -16,7 +18,24 @@ const props = withDefaults(
   { variant: "continuation", reasons: () => [] },
 );
 const emit = defineEmits<{ open: [articleId: UUID] }>();
+const language = useLanguageStore();
 const article = computed(() => props.article);
+const translationReady = computed(
+  () =>
+    language.showTranslation &&
+    article.value.translation?.status === "ready" &&
+    Boolean(article.value.translation.title),
+);
+const displayTitle = computed(() =>
+  translationReady.value
+    ? (article.value.translation?.title ?? article.value.title)
+    : article.value.title,
+);
+const displaySummary = computed(() =>
+  translationReady.value
+    ? (article.value.translation?.summary ?? article.value.summary)
+    : article.value.summary,
+);
 const imageFailed = ref(false);
 watch(
   () => article.value.cover?.url,
@@ -69,7 +88,7 @@ function recordOpen(event: MouseEvent) {
     <figure v-if="hasMedia && article.cover" class="article-card__media">
       <img
         :src="article.cover.url"
-        :alt="article.cover.alt || article.title"
+        :alt="article.cover.alt || displayTitle"
         :loading="variant === 'lead' ? 'eager' : 'lazy'"
         @error="imageFailed = true"
       />
@@ -91,12 +110,21 @@ function recordOpen(event: MouseEvent) {
               recordOpen($event);
               navigate($event);
             "
-            >{{ article.title }}</a
+            >{{ displayTitle }}</a
           >
         </RouterLink>
       </h3>
-      <p v-if="article.summary" class="article-card__summary">
-        {{ article.summary }}
+      <p v-if="displaySummary" class="article-card__summary">
+        {{ displaySummary }}
+      </p>
+      <p v-if="translationReady" class="article-card__translation-note">
+        机器翻译 · 原文为准
+      </p>
+      <p
+        v-if="article.similarity !== undefined"
+        class="article-card__similarity"
+      >
+        内容相似度 {{ Math.round(article.similarity * 100) }}% · 基于标题摘要
       </p>
       <p class="article-card__metadata">
         <span>{{
@@ -134,11 +162,12 @@ function recordOpen(event: MouseEvent) {
         aria-label="示例推荐理由"
       >
         <li v-for="(reason, index) in reasons" :key="`${reason.code}-${index}`">
-          <span>示例理由</span> {{ reason.message }}
+          <span>{{ isMockData ? "示例理由" : "推荐理由" }}</span>
+          {{ reason.message }}
         </li>
       </ul>
       <p v-else-if="kind === 'world'" class="article-card__curation">
-        编辑精选 · 模拟要闻
+        {{ isMockData ? "编辑精选 · 模拟要闻" : "编辑精选" }}
       </p>
     </div>
   </article>
@@ -187,6 +216,13 @@ function recordOpen(event: MouseEvent) {
   color: var(--color-accent);
   text-decoration: underline;
   text-decoration-thickness: 1px;
+}
+.article-card__translation-note,
+.article-card__similarity {
+  margin: -6px 0 14px;
+  color: var(--color-muted);
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
 }
 .article-card__summary {
   margin-bottom: 20px;

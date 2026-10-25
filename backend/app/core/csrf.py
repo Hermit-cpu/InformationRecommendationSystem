@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hmac
 from urllib.parse import urlsplit
 
 from fastapi import Request
@@ -44,7 +45,11 @@ def verify_csrf(request: Request, session: SessionRow | None) -> None:
     if request.method in SAFE_METHODS:
         return
     token = request.headers.get("x-csrf-token")
-    if session is None or not token or token != session.csrf_token:
+    if (
+        session is None
+        or not token
+        or not hmac.compare_digest(token_hash(token), session.csrf_hash)
+    ):
         raise ProblemError(
             403, "CSRF_INVALID", "防伪令牌无效，请刷新页面后重试。"
         )

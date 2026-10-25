@@ -15,8 +15,9 @@ from ...core.security import sha256_hex
 from ...db import get_db
 from ...models.account import User
 from ...models.catalog import Article, ArticleOrigin, ArticleVersion, Source
-from ...models.feed import AlgorithmConfig, Curation, RuntimeConfig
+from ...models.feed import AlgorithmConfig, Curation, FeatureModel, RuntimeConfig
 from ...models.jobs import Job
+from ...reco.features import build_feature_model
 from ..deps import require_admin
 from ..etag import current_revision_from_if_match
 from ..etag_builders import article_etag, curation_etag, runtime_etag
@@ -109,9 +110,10 @@ def article_origins(
             "source_id": str(source.id),
             "source_name": source.name,
             "url": origin.original_url,
-            "relationship": "syndicated" if index == 0 else "independent_report",
+            # 出处关系（转载/独立报道）属于阶段5相似度能力，当前不伪造。
+            "relationship": "unverified",
         }
-        for index, (origin, source) in enumerate(rows)
+        for origin, source in rows
     ]
 
 
@@ -151,7 +153,7 @@ def set_display_state(
 
 class AlgorithmConfigInput(BaseModel):
     algorithm: str
-    parameters: dict[str, float | int | str | bool] = Field(default_factory=dict)
+    parameters: dict = Field(default_factory=dict)
 
 
 def _serialize_algorithm_config(
@@ -229,11 +231,89 @@ def create_algorithm_config(
     return _serialize_algorithm_config(db, config)
 
 
-def _serialize_runtime(runtime: RuntimeConfig) -> dict:
+def _serialize_feature_model(row: FeatureModel, active_id) -> dict:
+    return {
+        "id": str(row.id),
+        "status": row.status,
+        "document_count": row.document_count,
+        "vocabulary_size": len(row.vocabulary or []),
+        "feature_hash": row.feature_hash,
+        "parameters": row.parameters or {},
+        "created_at": row.created_at.isoformat(),
+        "active": row.id == active_id,
+    }
+
+
+@router.get("/admin/feature-models")
+def list_feature_models(
+    admin: User = Depends(require_admin),
+    db: DbSession = Depends(get_db),
+):
+    runtime = db.get(RuntimeConfig, 1)
+    active_id = runtime.active_feature_model_id if runtime else None
+    rows = db.execute(
+        select(FeatureModel).order_by(FeatureModel.created_at.desc())
+    ).scalars().all()
+    return [_serialize_feature_model(row, active_id) for row in rows]
+
+
+class FeatureModelInput(BaseModel):
+    max_features: int = Field(default=20000, ge=1000, le=50000)
+    activate: bool = False
+
+
+@router.post("/admin/feature-models", status_code=201)
+def create_feature_model(
+    body: FeatureModelInput,
+    request: Request,
+    admin: User = Depends(require_admin),
+    db: DbSession = Depends(get_db),
+):
+    try:
+        row = build_feature_model(db, max_features=body.max_features)
+    except ValueError as exc:
+        raise ProblemError(
+            409, "NO_ACTIVE_ARTICLES", "没有可用于构建特征的文章。"
+        ) from exc
+    if body.activate:
+        runtime = db.get(RuntimeConfig, 1)
+        if runtime is None:
+            raise ProblemError(503, "RUNTIME_CONFIG_MISSING", "运行配置未初始化。")
+        runtime.active_feature_model_id = row.id
+        runtime.revision += 1
+    audit_event(
+        db,
+        admin,
+        "feature_model.created",
+        "feature_model",
+        str(row.id),
+        {
+            "document_count": row.document_count,
+            "vocabulary_size": len(row.vocabulary or []),
+            "activated": body.activate,
+        },
+        request,
+    )
+    db.commit()
+    runtime = db.get(RuntimeConfig, 1)
+    return _serialize_feature_model(
+        row, runtime.active_feature_model_id if runtime else None
+    )
+
+
+def _serialize_runtime(db: DbSession, runtime: RuntimeConfig) -> dict:
+    feature_model = (
+        db.get(FeatureModel, runtime.active_feature_model_id)
+        if runtime.active_feature_model_id
+        else None
+    )
     return {
         "recommendations_algorithm_id": str(runtime.personal_algorithm_config_id),
         "world_algorithm_id": str(runtime.world_algorithm_config_id),
-        "feature_model_version": "",
+        "feature_model_id": str(feature_model.id) if feature_model else None,
+        "feature_model_version": feature_model.feature_hash[:12]
+        if feature_model
+        else "",
         "revision": runtime.revision,
         "etag": runtime_etag(runtime),
     }
@@ -247,12 +327,13 @@ def get_runtime_config(
     runtime = db.get(RuntimeConfig, 1)
     if runtime is None:
         raise ProblemError(503, "RUNTIME_CONFIG_MISSING", "运行配置未初始化。")
-    return _serialize_runtime(runtime)
+    return _serialize_runtime(db, runtime)
 
 
 class RuntimePatch(BaseModel):
     recommendations_algorithm_id: uuid.UUID | None = None
     world_algorithm_id: uuid.UUID | None = None
+    feature_model_id: uuid.UUID | None = None
 
 
 @router.patch("/admin/runtime-config")
@@ -290,12 +371,22 @@ def patch_runtime_config(
                 )
             setattr(runtime, model_field, value)
             changes[api_field] = str(value)
+    if body.feature_model_id is not None:
+        feature_model = db.get(FeatureModel, body.feature_model_id)
+        if feature_model is None or feature_model.status != "ready":
+            raise ProblemError(
+                409,
+                "FEATURE_MODEL_NOT_READY",
+                "特征模型不存在或尚未就绪。",
+            )
+        runtime.active_feature_model_id = feature_model.id
+        changes["active_feature_model_id"] = str(feature_model.id)
     runtime.revision += 1
     audit_event(
         db, admin, "runtime_config.updated", "runtime_config", "1", changes, request
     )
     db.commit()
-    return _serialize_runtime(runtime)
+    return _serialize_runtime(db, runtime)
 
 
 class CurationInput(BaseModel):

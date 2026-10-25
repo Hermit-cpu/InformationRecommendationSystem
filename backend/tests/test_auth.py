@@ -113,3 +113,35 @@ def test_anonymous_business_api_requires_login(client):
     response = client.get("/api/v1/articles")
     assert response.status_code == 401
     assert response.json()["code"] == "AUTHENTICATION_REQUIRED"
+
+
+def test_login_throttle_cannot_be_bypassed_with_new_session():
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+
+    bootstrap_account("throttle-user", throwaway_password("throttle"))
+
+    def attempt(test_client: TestClient, password: str):
+        csrf = test_client.get("/api/v1/auth/csrf").json()["csrf_token"]
+        return test_client.post(
+            "/api/v1/auth/login",
+            json={"username": "throttle-user", "password": password},
+            headers={"x-csrf-token": csrf, "origin": "http://testserver"},
+        )
+
+    first = TestClient(app)
+    with first:
+        statuses = [
+            attempt(first, throwaway_password("wrong")).status_code
+            for _ in range(11)
+        ]
+    assert statuses[:10] == [401] * 10
+    assert statuses[10] == 429
+
+    # 换客户端、换 cookie 后仍按账号命中同一窗口
+    second = TestClient(app)
+    with second:
+        blocked = attempt(second, throwaway_password("wrong"))
+    assert blocked.status_code == 429
+    assert blocked.json()["code"] == "TOO_MANY_ATTEMPTS"

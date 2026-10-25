@@ -4,6 +4,7 @@ import AppDialog from "../../components/AppDialog.vue";
 import type { ModelConfig, ModelProtocol } from "../../contracts/ai";
 import { useUnsavedGuard } from "../../features/common/use-unsaved-guard";
 import { services } from "../../services";
+import { isMockData } from "../../services/data-mode";
 import { ReaderServiceError } from "../../services/types";
 
 const protocols = ref<ModelProtocol[]>([]);
@@ -100,17 +101,20 @@ async function validate() {
     const result = await services.ai.validateModelConfig(config.value.revision);
     config.value = result.data;
     etag.value = result.etag;
+    const label = isMockData ? "模拟校验" : "校验";
     if (result.data.validation_status === "failed") {
-      error.value =
-        "模拟校验失败。真实接入时应检查协议、地址、密钥与模型名称。";
+      error.value = isMockData
+        ? "模拟校验失败。真实接入时应检查协议、地址、密钥与模型名称。"
+        : "校验失败。请检查协议、地址、密钥与模型名称。";
     } else if (result.data.validation_status === "unknown") {
-      error.value =
-        "模拟校验结果未知：请求可能已发出，不自动重试，也不假设成功。";
+      error.value = `${label}结果未知：请求可能已发出，不自动重试，也不假设成功。`;
     } else {
-      notice.value = "模拟校验已完成。真实接入时，这一步可能产生模型用量。";
+      notice.value = isMockData
+        ? "模拟校验已完成。真实接入时这一步可能产生模型用量。"
+        : "校验已完成；本次小调用可能产生模型用量。";
     }
   } catch (cause) {
-    error.value = detailOf(cause, "模拟校验失败。");
+    error.value = detailOf(cause, isMockData ? "模拟校验失败。" : "校验失败。");
   } finally {
     validating.value = false;
   }
@@ -124,8 +128,7 @@ async function remove() {
     etag.value = "";
     rememberSavedForm();
     deleteDialogOpen.value = false;
-    notice.value =
-      "配置已删除。已发送的真实请求仍可能完成并产生用量；模拟模式没有外部请求。";
+    notice.value = "配置已删除。已发送的真实请求仍可能完成并产生用量。";
   } catch (cause) {
     deleteDialogOpen.value = false;
     error.value = detailOf(cause, "删除失败，请重新加载配置。");
@@ -213,11 +216,14 @@ onMounted(load);
             class="ui-input"
             type="password"
             autocomplete="off"
-            placeholder="demo-…"
+            :placeholder="isMockData ? 'demo-…' : '输入 API Key'"
           />
           <small>
-            模拟模式只接受以 demo-
-            开头的虚构密钥；配置只保存在当前内存，不写入浏览器存储或 URL。
+            {{
+              isMockData
+                ? "模拟模式只接受以 demo- 开头的虚构密钥；配置只保存在当前内存。"
+                : "密钥由服务端加密保存、只写不读；留空表示保留现有密钥。"
+            }}
             <template v-if="config?.has_secret"
               >当前密钥：{{ config.secret_hint }}</template
             >
@@ -237,7 +243,9 @@ onMounted(load);
             :disabled="!config || validating"
             @click="validate"
           >
-            {{ validating ? "正在校验…" : "模拟校验" }}
+            {{
+              validating ? "正在校验…" : isMockData ? "模拟校验" : "校验配置"
+            }}
           </button>
           <button
             v-if="config"
@@ -252,13 +260,13 @@ onMounted(load);
 
       <aside class="model-note">
         <p class="ui-eyebrow">BOUNDARIES</p>
-        <h2>这里没有真实模型</h2>
+        <h2>模型边界</h2>
         <ul>
           <li>保存只记录配置，不发起收费测试。</li>
-          <li>校验按钮是单独的显式操作。</li>
-          <li>完整密钥永不回显；模拟模式拒绝非 demo- 密钥。</li>
+          <li>校验按钮是单独的显式小调用，可能产生用量。</li>
+          <li>完整密钥永不回显；服务端加密保存。</li>
           <li>切换账号后不能读取其他用户的配置。</li>
-          <li>真实接入还需后端加密、协议适配、SSRF 防护和用量核对。</li>
+          <li>解读和追问只使用获准的文章材料，不自动联网。</li>
         </ul>
       </aside>
     </div>

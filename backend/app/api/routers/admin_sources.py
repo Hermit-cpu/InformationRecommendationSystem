@@ -21,6 +21,7 @@ from ...core.idempotency import (
 from ...core.topics import TOPICS
 from ...db import get_db
 from ...jobs import engine
+from ...jobs.scheduler import valid_cron
 from ...models.account import User
 from ...models.catalog import Article, ArticleOrigin, ArticleVersion, Source
 from ...models.ingest import IngestBatch, IngestItem
@@ -50,6 +51,7 @@ def _serialize_source(db: DbSession, source: Source) -> dict:
         "name": source.name,
         "feed_url": source.feed_url,
         "enabled": source.enabled,
+        "default_topic": source.default_topic,
         "schedule": (source.schedule or {}).get("expression", ""),
         "rights_policy": (source.policy or {}).get("rights", "unverified"),
         "revision": source.revision,
@@ -65,6 +67,7 @@ def _serialize_source(db: DbSession, source: Source) -> dict:
 class SourceInput(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     feed_url: str = Field(min_length=1, max_length=2048)
+    default_topic: str | None = None
     schedule: str = Field(default="", max_length=64)
     rights_policy: str
 
@@ -73,19 +76,37 @@ class SourcePatch(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=120)
     feed_url: str | None = Field(default=None, min_length=1, max_length=2048)
     enabled: bool | None = None
+    default_topic: str | None = None
     schedule: str | None = Field(default=None, max_length=64)
     rights_policy: str | None = None
 
 
+def _validate_default_topic(value: str | None) -> str | None:
+    if value in (None, ""):
+        return None
+    if value not in TOPICS:
+        raise ProblemError(422, "TOPIC_UNKNOWN", "默认主题不在主题目录中。")
+    return value
+
+
 def _validate_feed_url(url: str) -> None:
-    parts = urlsplit(url)
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        raise ProblemError(422, "SOURCE_URL_INVALID", "订阅地址格式无效。") from None
     if parts.scheme not in ("http", "https") or not parts.netloc:
         raise ProblemError(422, "SOURCE_URL_INVALID", "订阅地址必须是有效的 http/https URL。")
-    if parts.username or parts.password or parts.query or parts.fragment:
+    if parts.username or parts.password:
         raise ProblemError(
             422,
             "SOURCE_URL_INVALID",
-            "订阅地址不允许携带凭据、查询串或片段。",
+            "订阅地址不允许携带凭据。",
+        )
+    if parts.fragment:
+        raise ProblemError(
+            422,
+            "SOURCE_URL_INVALID",
+            "订阅地址不允许携带片段。",
         )
 
 
@@ -150,6 +171,9 @@ def create_source(
 ):
     feed_url = str(body.feed_url).strip()
     _validate_feed_url(feed_url)
+    default_topic = _validate_default_topic(body.default_topic)
+    if body.schedule.strip() and not valid_cron(body.schedule):
+        raise ProblemError(422, "SCHEDULE_INVALID", "采集周期不是有效的 cron 表达式。")
     if body.rights_policy not in RIGHTS_POLICIES:
         raise ProblemError(422, "RIGHTS_POLICY_INVALID", "版权策略取值无效。")
     duplicate = db.execute(
@@ -160,6 +184,7 @@ def create_source(
     source = Source(
         name=str(body.name).strip(),
         feed_url=feed_url,
+        default_topic=default_topic,
         schedule={"expression": str(body.schedule)},
         policy={"rights": str(body.rights_policy)},
     )
@@ -204,7 +229,14 @@ def patch_source(
     if body.enabled is not None:
         source.enabled = body.enabled
         changes["enabled"] = body.enabled
+    if body.default_topic is not None:
+        source.default_topic = _validate_default_topic(body.default_topic)
+        changes["default_topic"] = source.default_topic
     if body.schedule is not None:
+        if body.schedule.strip() and not valid_cron(body.schedule):
+            raise ProblemError(
+                422, "SCHEDULE_INVALID", "采集周期不是有效的 cron 表达式。"
+            )
         source.schedule = {"expression": str(body.schedule)}
         changes["schedule"] = body.schedule
     if body.rights_policy is not None:
@@ -265,6 +297,10 @@ def create_ingest_job(
         requested_by=admin.id,
         payload={"source_id": source_key},
     )
+    audit_event(
+        db, admin, "source.ingest_job_created", "job", str(job.id),
+        {"source_id": source_key}, request,
+    )
     record_idempotency(
         db,
         user_id=admin.id,
@@ -280,10 +316,23 @@ def create_ingest_job(
 
 @router.get("/admin/ingest-batches")
 def list_batches(
+    source_id: uuid.UUID | None = None,
+    state: str | None = None,
     admin: User = Depends(require_admin),
     db: DbSession = Depends(get_db),
 ):
-    return recent_batches(db, limit=50)
+    if state is not None and state not in (
+        "queued",
+        "running",
+        "retry_wait",
+        "succeeded",
+        "failed",
+        "cancel_requested",
+        "cancelled",
+        "uncertain",
+    ):
+        raise ProblemError(422, "STATE_INVALID", "任务状态无效。")
+    return recent_batches(db, limit=50, source_id=source_id, state=state)
 
 
 @router.get("/admin/ingest-batches/{batch_id}")
@@ -349,6 +398,10 @@ def batch_items(
     last_ordinal = -1
     if cursor:
         payload = decode_cursor(cursor)
+        if payload.get("batch_id") != str(batch.id):
+            raise ProblemError(
+                400, "CURSOR_INVALID", "翻页游标与当前采集批次不匹配。"
+            )
         last_ordinal = int(payload.get("last_ordinal", -1))
     rows = _load_batch_items(db, batch.id, last_ordinal, page_limit)
     has_more = len(rows) == page_limit
@@ -368,7 +421,9 @@ def batch_items(
             }
             for row in rows
         ],
-        "next_cursor": encode_cursor({"last_ordinal": rows[-1].ordinal})
+        "next_cursor": encode_cursor(
+            {"batch_id": str(batch.id), "last_ordinal": rows[-1].ordinal}
+        )
         if has_more and rows
         else None,
         "has_more": has_more,

@@ -62,7 +62,7 @@ async function create() {
       parameters,
     });
     runs.value.push(created);
-    notice.value = "实验已受理为模拟任务；只有实际结果完成后才能比较指标。";
+    notice.value = "实验任务已受理；只有实际结果完成后才能比较指标。";
   } catch (cause) {
     error.value = messageOf(cause, "实验创建失败。");
   }
@@ -134,7 +134,7 @@ onMounted(load);
       </div>
 
       <form class="ui-panel ui-fields" @submit.prevent="create">
-        <h2>创建模拟实验</h2>
+        <h2>创建实验</h2>
         <div class="ui-field">
           <label for="experiment-dataset">数据版本</label>
           <select
@@ -189,7 +189,7 @@ onMounted(load);
           type="submit"
           :disabled="!form.dataset_version_id"
         >
-          提交模拟实验
+          提交实验
         </button>
       </form>
     </div>

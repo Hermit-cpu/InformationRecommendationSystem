@@ -1,16 +1,21 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from "vue";
-import type { AlgorithmConfig, RuntimeConfig } from "../../contracts/admin";
+import type {
+  AlgorithmConfig,
+  FeatureModel,
+  RuntimeConfig,
+} from "../../contracts/admin";
 import { services } from "../../services";
 import { ReaderServiceError } from "../../services/types";
 
 const algorithms = ref<AlgorithmConfig[]>([]);
 const runtime = ref<RuntimeConfig | null>(null);
+const featureModels = ref<FeatureModel[]>([]);
 const loading = ref(true);
 const error = ref<string | null>(null);
 const notice = ref<string | null>(null);
 const form = reactive({
-  algorithm: "hybrid" as AlgorithmConfig["algorithm"],
+  algorithm: "rule_based" as AlgorithmConfig["algorithm"],
   parameters:
     '{\n  "rule_weight": 0.45,\n  "content_weight": 0.45,\n  "exploration_ratio": 0.1\n}',
 });
@@ -23,9 +28,10 @@ async function load() {
   loading.value = true;
   error.value = null;
   try {
-    [algorithms.value, runtime.value] = await Promise.all([
+    [algorithms.value, runtime.value, featureModels.value] = await Promise.all([
       services.admin.algorithmConfigs(),
       services.admin.runtimeConfig(),
+      services.admin.featureModels(),
     ]);
   } catch (cause) {
     error.value = messageOf(cause, "策略配置暂时无法加载。");
@@ -53,12 +59,12 @@ async function activate(item: AlgorithmConfig) {
 async function create() {
   error.value = null;
   notice.value = null;
-  let parameters: Record<string, number | string | boolean>;
+  let parameters: Record<string, unknown>;
   try {
     const parsed: unknown = JSON.parse(form.parameters);
     if (!parsed || Array.isArray(parsed) || typeof parsed !== "object")
       throw new Error();
-    parameters = parsed as Record<string, number | string | boolean>;
+    parameters = parsed as Record<string, unknown>;
   } catch {
     error.value = "参数必须是有效的 JSON 对象。";
     return;
@@ -72,6 +78,43 @@ async function create() {
     notice.value = "已创建新的草稿配置版本；旧版本未被覆盖，当前快照不会重排。";
   } catch (cause) {
     error.value = messageOf(cause, "算法配置创建失败。");
+  }
+}
+
+const building = ref(false);
+const maxFeatures = ref(20000);
+
+async function activateFeatureModel(model: FeatureModel) {
+  if (!runtime.value) return;
+  error.value = null;
+  notice.value = null;
+  try {
+    runtime.value = await services.admin.updateRuntimeConfig(
+      { feature_model_id: model.id },
+      runtime.value.etag,
+    );
+    await load();
+    notice.value = "已切换特征模型；已经生成的快照不会重排。";
+  } catch (cause) {
+    error.value = messageOf(cause, "特征模型切换失败。");
+  }
+}
+
+async function buildFeatureModel() {
+  building.value = true;
+  error.value = null;
+  notice.value = null;
+  try {
+    const created = await services.admin.createFeatureModel(
+      maxFeatures.value,
+      true,
+    );
+    await load();
+    notice.value = `特征模型已构建并启用：${created.document_count} 篇，${created.vocabulary_size} 个词。`;
+  } catch (cause) {
+    error.value = messageOf(cause, "特征模型构建失败。");
+  } finally {
+    building.value = false;
   }
 }
 
@@ -121,6 +164,77 @@ onMounted(load);
         <span>运行时 revision</span><strong>{{ runtime.revision }}</strong>
       </div>
     </div>
+
+    <section class="ui-panel feature-panel">
+      <div class="feature-panel__head">
+        <div>
+          <h2>TF-IDF 特征模型</h2>
+          <p class="ui-note">
+            新文章用当前词表 transform；重建会生成新版本，不原地覆盖旧模型。
+          </p>
+        </div>
+        <div class="feature-panel__actions">
+          <label for="feature-max">最大词表</label>
+          <input
+            id="feature-max"
+            v-model.number="maxFeatures"
+            class="ui-input"
+            type="number"
+            min="1000"
+            max="50000"
+          />
+          <button
+            class="ui-button ui-button--primary"
+            type="button"
+            :disabled="building"
+            @click="buildFeatureModel"
+          >
+            {{ building ? "正在构建…" : "构建并启用" }}
+          </button>
+        </div>
+      </div>
+      <div class="ui-table-wrap">
+        <table class="ui-table">
+          <thead>
+            <tr>
+              <th>版本</th>
+              <th>文档数</th>
+              <th>词表</th>
+              <th>状态</th>
+              <th>创建时间</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="model in featureModels" :key="model.id">
+              <td>
+                <strong>{{ model.feature_hash.slice(0, 12) }}</strong
+                ><br /><small>{{ model.id }}</small>
+              </td>
+              <td>{{ model.document_count }}</td>
+              <td>{{ model.vocabulary_size }}</td>
+              <td>
+                <span
+                  class="ui-badge"
+                  :class="{ 'ui-badge--muted': !model.active }"
+                  >{{ model.active ? "active" : model.status }}</span
+                >
+              </td>
+              <td>
+                {{ model.created_at }}
+                <button
+                  v-if="!model.active && model.status === 'ready'"
+                  class="ui-link-button"
+                  type="button"
+                  @click="activateFeatureModel(model)"
+                >
+                  启用
+                </button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
 
     <div class="strategy-grid">
       <div class="ui-table-wrap">
@@ -184,8 +298,8 @@ onMounted(load);
             class="ui-select"
           >
             <option value="rule_based">规则基线</option>
-            <option value="content_based">内容推荐</option>
-            <option value="hybrid">混合推荐</option>
+            <option value="content_based">TF-IDF 内容推荐</option>
+            <option value="hybrid">加权混合推荐</option>
           </select>
         </div>
         <div class="ui-field">
@@ -197,7 +311,7 @@ onMounted(load);
             rows="8"
           />
           <small
-            >只接受白名单参数；模拟端不执行推荐计算，不显示虚构效果提升。</small
+            >规则/内容/混合参数保存为不可变配置；效果以真实离线实验为准，不显示虚构提升。</small
           >
         </div>
         <button class="ui-button ui-button--primary" type="submit">
@@ -229,6 +343,28 @@ onMounted(load);
 }
 .runtime-panel strong {
   font-size: 0.9rem;
+}
+.feature-panel {
+  margin-bottom: 24px;
+}
+.feature-panel__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+.feature-panel__head h2 {
+  margin-bottom: 6px;
+}
+.feature-panel__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.feature-panel__actions .ui-input {
+  width: 110px;
 }
 .strategy-grid {
   display: grid;

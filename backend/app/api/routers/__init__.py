@@ -5,6 +5,7 @@ from . import (
     admin_common,
     admin_content,
     admin_sources,
+    admin_translation,
     ai,
     articles,
     auth,
@@ -26,6 +27,7 @@ ALL_ROUTERS = (
     admin_sources.router,
     admin_content.router,
     admin_accounts.router,
+    admin_translation.router,
 )
 
 __all__ = ["ALL_ROUTERS"]

@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import hashlib
 import uuid
 from datetime import UTC, datetime, timedelta
 
 from fastapi import Request
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, text
 from sqlalchemy.orm import Session
 
 from ..config import get_settings
@@ -34,6 +35,14 @@ def find_or_prepare(
     request_hash: str,
 ) -> IdempotencyRecord | None:
     """存在未过期记录时返回它（调用方校验 request_hash）；否则清理过期项后返回 None。"""
+    # 同一用户+操作+键在事务内串行，避免两个并发请求都看不到记录后各做一次。
+    lock_source = f"{user_id}|{operation}|{key}".encode("utf-8")
+    lock_key = int.from_bytes(
+        hashlib.sha256(lock_source).digest()[:8], "big", signed=True
+    )
+    db.execute(
+        text("SELECT pg_advisory_xact_lock(:key)"), {"key": lock_key}
+    )
     record = db.execute(
         select(IdempotencyRecord).where(
             IdempotencyRecord.user_id == user_id,

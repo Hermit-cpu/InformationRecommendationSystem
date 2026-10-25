@@ -25,12 +25,18 @@ logger = logging.getLogger("infosys.worker")
 def _handlers() -> dict:
     from ..feedgen.personal import generate_personal_snapshot
     from ..feedgen.world import generate_world_snapshot
+    from ..ai.service import execute_ai_job
+    from ..ingest.fulltext import run_fulltext_job
     from ..ingest.service import run_ingest_job
+    from ..translate.service import translate_version
 
     return {
         "source_ingest": run_ingest_job,
         "world_snapshot": generate_world_snapshot,
         "personal_snapshot": generate_personal_snapshot,
+        "translate_version": translate_version,
+        "article_fulltext": run_fulltext_job,
+        "ai_run": execute_ai_job,
     }
 
 
@@ -117,12 +123,25 @@ def run_once(db: DbSession | None = None) -> int:
 
 
 def run_worker(stop_event: threading.Event | None = None) -> None:
+    from ..ai.service import expire_ai
+    from ..db import SessionLocal
+    from .scheduler import run_scheduler_once
+
     settings = get_settings()
     logger.info("worker started")
+    last_schedule_check = 0.0
     while True:
         if stop_event is not None and stop_event.is_set():
             break
         try:
+            if time.monotonic() - last_schedule_check >= 60:
+                run_scheduler_once()
+                db = SessionLocal()
+                try:
+                    expire_ai(db)
+                finally:
+                    db.close()
+                last_schedule_check = time.monotonic()
             processed = run_once()
         except Exception:
             logger.exception("worker loop iteration failed")

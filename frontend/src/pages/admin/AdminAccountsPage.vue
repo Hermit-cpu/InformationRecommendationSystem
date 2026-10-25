@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from "vue";
+import AppDialog from "../../components/AppDialog.vue";
 import type { AdminAccount } from "../../contracts/admin";
 import type { Role } from "../../contracts/account";
 import { services } from "../../services";
+import { isMockData } from "../../services/data-mode";
 import { ReaderServiceError } from "../../services/types";
 
 const accounts = ref<AdminAccount[]>([]);
@@ -41,8 +43,9 @@ async function create() {
     form.username = "";
     form.display_name = "";
     form.initial_password = "";
-    notice.value =
-      "模拟账号已创建，并要求首次登录修改临时密码。密码不会回显或写入日志。";
+    notice.value = isMockData
+      ? "模拟账号已创建，并要求首次登录修改临时密码。密码不会回显或写入日志。"
+      : "账号已创建，首次登录需要修改临时密码。密码不会回显或写入日志。";
   } catch (cause) {
     error.value = messageOf(cause, "账号创建失败。");
   }
@@ -78,10 +81,25 @@ async function changeRole(account: AdminAccount, value: string) {
   }
 }
 
-async function resetPassword(account: AdminAccount) {
+const resetTarget = ref<AdminAccount | null>(null);
+const resetPasswordValue = ref("");
+const resetOpen = ref(false);
+
+function openReset(account: AdminAccount) {
+  resetTarget.value = account;
+  resetPasswordValue.value = "";
+  resetOpen.value = true;
+}
+
+async function submitReset() {
+  if (!resetTarget.value) return;
   error.value = null;
   try {
-    const result = await services.admin.resetPassword(account.id);
+    const result = await services.admin.resetPassword(
+      resetTarget.value.id,
+      resetPasswordValue.value,
+    );
+    resetOpen.value = false;
     await load();
     notice.value = result.message;
   } catch (cause) {
@@ -96,7 +114,9 @@ onMounted(load);
   <section class="ui-page">
     <header class="ui-page-header">
       <div class="ui-page-header__copy">
-        <p class="ui-eyebrow">ACCOUNTS · SIMULATED</p>
+        <p class="ui-eyebrow">
+          {{ isMockData ? "ACCOUNTS · SIMULATED" : "ACCOUNTS" }}
+        </p>
         <h1>账号管理</h1>
         <p>
           创建账号、角色、启停与临时密码重置。管理员同时是阅读用户，但不获得读取他人笔记或模型密钥的入口。
@@ -112,7 +132,7 @@ onMounted(load);
     <p v-if="notice" class="ui-state" role="status">{{ notice }}</p>
 
     <form class="ui-panel account-form" @submit.prevent="create">
-      <h2>创建模拟账号</h2>
+      <h2>创建账号</h2>
       <div class="ui-fields account-form__fields">
         <div class="ui-field">
           <label for="account-username">用户名</label
@@ -147,7 +167,11 @@ onMounted(load);
             class="ui-input"
             type="password"
             autocomplete="new-password"
-          /><small>至少 8 个字符；只在本次模拟请求中使用。</small>
+          /><small>{{
+            isMockData
+              ? "至少 8 个字符；只在本次模拟请求中使用。"
+              : "至少 8 个字符；请通过安全渠道转交。"
+          }}</small>
         </div>
       </div>
       <button
@@ -212,7 +236,7 @@ onMounted(load);
                 <button
                   class="ui-link-button"
                   type="button"
-                  @click="resetPassword(account)"
+                  @click="openReset(account)"
                 >
                   重置密码
                 </button>
@@ -225,8 +249,37 @@ onMounted(load);
 
     <p class="ui-note account-boundary">
       管理员不能读取其他用户的私人笔记、模型密钥或 AI
-      对话；本页仅为模拟账号管理，不提供注册入口。
+      对话；本页不提供公开注册入口。
     </p>
+
+    <AppDialog :open="resetOpen" title="重置密码" @close="resetOpen = false">
+      <form class="ui-fields" @submit.prevent="submitReset">
+        <p class="ui-note">
+          为
+          {{ resetTarget?.username }}
+          设置新的临时密码。保存后该账号全部会话失效，
+          用户首次登录需再次修改密码；临时密码不会在响应或日志中回显。
+        </p>
+        <div class="ui-field">
+          <label for="reset-password">新临时密码</label>
+          <input
+            id="reset-password"
+            v-model="resetPasswordValue"
+            class="ui-input"
+            type="password"
+            autocomplete="new-password"
+            minlength="8"
+          />
+        </div>
+        <button
+          class="ui-button ui-button--primary"
+          type="submit"
+          :disabled="resetPasswordValue.length < 8"
+        >
+          保存并撤销会话
+        </button>
+      </form>
+    </AppDialog>
   </section>
 </template>
 

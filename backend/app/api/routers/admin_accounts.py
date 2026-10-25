@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import re
-import secrets
 import uuid
 from datetime import UTC, datetime
 
@@ -25,7 +24,7 @@ from ...db import get_db
 from ...jobs import engine
 from ...models.account import User
 from ...models.feed import FeedSnapshot
-from ...models.jobs import AuditEvent, Job
+from ...models.jobs import AuditEvent, Job, JobAttempt
 from ..deps import require_admin
 from ..etag import current_revision_from_if_match
 from ..etag_builders import account_etag
@@ -60,6 +59,41 @@ def _system_job(db: DbSession, job_id: uuid.UUID) -> Job:
     return job
 
 
+@router.get("/admin/jobs/{job_id}")
+def admin_job_detail(
+    job_id: uuid.UUID,
+    admin: User = Depends(require_admin),
+    db: DbSession = Depends(get_db),
+):
+    job = _system_job(db, job_id)
+    attempts = (
+        db.execute(
+            select(JobAttempt)
+            .where(JobAttempt.job_id == job.id)
+            .order_by(JobAttempt.attempt_no)
+        )
+        .scalars()
+        .all()
+    )
+    body = serialize_admin_job(job)
+    body["attempts"] = [
+        {
+            "attempt_no": attempt.attempt_no,
+            "state": attempt.state,
+            "error_code": attempt.error_code,
+            "sanitized_detail": attempt.sanitized_detail or {},
+            "started_at": attempt.started_at.isoformat()
+            if attempt.started_at
+            else None,
+            "finished_at": attempt.finished_at.isoformat()
+            if attempt.finished_at
+            else None,
+        }
+        for attempt in attempts
+    ]
+    return body
+
+
 @router.post("/admin/jobs/{job_id}/cancellations")
 def admin_cancel_job(
     job_id: uuid.UUID,
@@ -83,6 +117,10 @@ def admin_cancel_job(
             return serialize_admin_job(job)
     job = _system_job(db, job_id)
     engine.request_cancel(db, job)
+    audit_event(
+        db, admin, "job.cancel_requested", "job", str(job.id),
+        {"state": job.state}, request,
+    )
     record_idempotency(
         db,
         user_id=admin.id,
@@ -119,6 +157,10 @@ def admin_retry_job(
             return serialize_admin_job(job)
     job = _system_job(db, job_id)
     new_job = engine.create_retry_job(db, job, requested_by=admin.id)
+    audit_event(
+        db, admin, "job.retry_created", "job", str(new_job.id),
+        {"retry_of_job_id": str(job.id), "kind": job.kind}, request,
+    )
     record_idempotency(
         db,
         user_id=admin.id,
@@ -271,9 +313,14 @@ def patch_account(
     return _serialize_account(user)
 
 
+class PasswordResetInput(BaseModel):
+    new_password: str = Field(min_length=8, max_length=256)
+
+
 @router.post("/admin/users/{user_id}/password-resets")
 def reset_password(
     user_id: uuid.UUID,
+    body: PasswordResetInput,
     request: Request,
     admin: User = Depends(require_admin),
     db: DbSession = Depends(get_db),
@@ -293,10 +340,9 @@ def reset_password(
     if existing is not None:
         ensure_same_request(existing, request_hash)
         return {
-            "message": "该幂等键已处理过一次密码重置；临时密码仅在首次响应中提供。"
+            "message": "该幂等键已处理过一次密码重置；本次未再次修改密码。"
         }
-    temp_password = secrets.token_urlsafe(12)
-    user.password_hash = hash_password(temp_password)
+    user.password_hash = hash_password(body.new_password)
     user.must_change_password = True
     user.revision += 1
     revoke_user_sessions(db, user.id)
@@ -311,16 +357,9 @@ def reset_password(
         resource_id=user.id,
     )
     db.commit()
-    message = "".join(
-        [
-            "已重置 ",
-            user.username,
-            " 的密码并撤销其全部会话。新临时密码：",
-            temp_password,
-            "（仅本次显示，不写入日志，请立即转交用户）。",
-        ]
-    )
-    return {"message": message}
+    return {
+        "message": f"已重置 {user.username} 的密码并撤销其全部会话；临时密码不回显，请通过安全渠道转交。"
+    }
 
 
 @router.get("/admin/audit-events")

@@ -20,9 +20,14 @@ from ...db import get_db
 from ...jobs import engine
 from ...models.account import User
 from ...models.catalog import Article, ArticleVersion
-from ...models.feed import AlgorithmConfig, FeedItem, FeedSnapshot
+from ...models.feed import (
+    AlgorithmConfig,
+    FeedItem,
+    FeedSnapshot,
+    RuntimeConfig,
+)
 from ...models.jobs import Job
-from ...models.personal import UserArticleState, UserInterest
+from ...models.personal import Favorite, UserArticleState, UserInterest
 from ..cursors import decode_cursor, encode_cursor
 from ..deps import current_user, session_context, write_guard
 from ..problems import ProblemError
@@ -55,7 +60,11 @@ def _job_display_state(job: Job | None) -> str:
         return "failed"
     if job.state in ("succeeded", "failed"):
         return job.state
-    return "running" if job.state in ("running",) else "queued"
+    if job.state in ("cancelled", "uncertain"):
+        return "failed"
+    if job.state in ("running", "cancel_requested"):
+        return "running"
+    return "queued"
 
 
 def _hidden_for_user(
@@ -86,6 +95,17 @@ def _serialize_snapshot_page(
             raise ProblemError(
                 400, "CURSOR_INVALID", "翻页游标与当前名单不匹配。"
             )
+        expires_at = payload.get("expires_at")
+        if isinstance(expires_at, str):
+            try:
+                if datetime.fromisoformat(expires_at) <= datetime.now(UTC):
+                    raise ProblemError(
+                        410, "SNAPSHOT_EXPIRED", "推荐名单已过期，请刷新。"
+                    )
+            except ValueError:
+                raise ProblemError(
+                    400, "CURSOR_INVALID", "翻页游标无法解析。"
+                ) from None
         last_rank = int(payload.get("last_rank", 0))
 
     hidden = _hidden_for_user(db, user.id)
@@ -109,15 +129,29 @@ def _serialize_snapshot_page(
     items = []
     collected = 0
     scanned_rank = last_rank
+    last_included_rank = last_rank
+    truncated = False
     for item, article, version in rows:
         scanned_rank = item.rank
         if article.display_status != "active" or article.id in hidden:
             continue  # 隐藏但不重排，游标越过被隐藏的 rank
         if collected >= PAGE_SIZE:
+            # 当前条目属于下一页，游标必须停在上一条已返回的 rank
+            truncated = True
             break
         items.append((item, article, version))
         collected += 1
-    has_more = any(row.rank > scanned_rank for row, _, _ in rows)
+        last_included_rank = item.rank
+    if truncated:
+        has_more = True
+        cursor_rank = last_included_rank
+    elif len(rows) == SCAN_BUDGET and rows:
+        # 扫描预算用尽：允许本页为空或不足，但必须让客户端继续
+        has_more = True
+        cursor_rank = scanned_rank
+    else:
+        has_more = False
+        cursor_rank = last_rank
     article_ids = [article.id for _, article, _ in items]
     viewer_states = load_viewer_states(db, user.id, article_ids)
     origins = load_origins_by_article(db, article_ids)
@@ -133,13 +167,22 @@ def _serialize_snapshot_page(
                 viewer_states.get(article.id, dict(DEFAULT_VIEWER_STATE)),
             ),
             "reasons": item.reasons or [],
+            "components": item.components or {},
         }
         for item, article, version in items
     ]
     next_cursor = None
     if has_more:
         next_cursor = encode_cursor(
-            {"snapshot_id": str(snapshot.id), "last_rank": scanned_rank}
+            {
+                "snapshot_id": str(snapshot.id),
+                "last_rank": cursor_rank,
+                "expires_at": (
+                    snapshot.expires_at.isoformat()
+                    if snapshot.expires_at
+                    else None
+                ),
+            }
         )
     warnings = []
     eligible_count = int((snapshot.input_manifest or {}).get("eligible_count", -1))
@@ -148,6 +191,9 @@ def _serialize_snapshot_page(
             {"code": "NO_ELIGIBLE_UNREAD", "message": "当前可用的未读资讯不足。"}
         )
     config = db.get(AlgorithmConfig, snapshot.algorithm_config_id)
+    actual_algorithm = (snapshot.input_manifest or {}).get(
+        "algorithm"
+    ) or (config.algorithm if config else "rule_based")
     profile_outdated = (
         snapshot.kind == "personal"
         and snapshot.profile_revision is not None
@@ -162,7 +208,7 @@ def _serialize_snapshot_page(
         "profile_revision": snapshot.profile_revision or 0,
         "profile_outdated": profile_outdated,
         "algorithm": _ALGORITHM_API_NAMES.get(
-            config.algorithm if config else "", "rule_based"
+            actual_algorithm, "rule_based"
         ),
         "data_digest": snapshot.data_digest,
         "items": feed_items,
@@ -215,6 +261,30 @@ def create_recommendation_snapshot(
         .order_by(UserArticleState.updated_at.desc())
         .limit(2000)
     ).scalars()
+    disliked_rows = db.execute(
+        select(UserArticleState.article_id)
+        .where(
+            UserArticleState.user_id == user.id,
+            UserArticleState.disliked_at.is_not(None),
+        )
+        .limit(2000)
+    ).scalars()
+    history_rows = db.execute(
+        select(UserArticleState.article_id)
+        .where(
+            UserArticleState.user_id == user.id,
+            UserArticleState.last_opened_at.is_not(None),
+        )
+        .order_by(UserArticleState.last_opened_at.desc())
+        .limit(200)
+    ).scalars()
+    favorite_rows = db.execute(
+        select(Favorite.article_id)
+        .where(Favorite.user_id == user.id)
+        .order_by(Favorite.created_at.desc())
+        .limit(200)
+    ).scalars()
+    runtime = db.get(RuntimeConfig, 1)
     payload = {
         "user_id": str(user.id),
         "topic_codes": list(interests.topic_codes) if interests else [],
@@ -222,6 +292,15 @@ def create_recommendation_snapshot(
         if interests
         else [],
         "excluded_article_ids": [str(row) for row in excluded_rows],
+        "disliked_article_ids": [str(row) for row in disliked_rows],
+        "history_article_ids": [str(row) for row in history_rows],
+        "favorite_article_ids": [str(row) for row in favorite_rows],
+        "feature_model_id": str(runtime.active_feature_model_id)
+        if runtime and runtime.active_feature_model_id
+        else None,
+        "algorithm_config_id": str(runtime.personal_algorithm_config_id)
+        if runtime and runtime.personal_algorithm_config_id
+        else None,
         "preference_revision": user.preference_revision,
     }
     job = engine.create_job(
@@ -294,9 +373,19 @@ def world_feed(
 ):
     if cursor:
         payload = decode_cursor(cursor)
-        snapshot = db.get(
-            FeedSnapshot, uuid.UUID(str(payload.get("snapshot_id", "")))
-        )
+        try:
+            snapshot_id = uuid.UUID(str(payload.get("snapshot_id", "")))
+        except ValueError:
+            raise ProblemError(400, "CURSOR_INVALID", "翻页游标无法解析。") from None
+        snapshot = db.get(FeedSnapshot, snapshot_id)
+        if snapshot is None or snapshot.kind != "world":
+            raise ProblemError(
+                400, "CURSOR_INVALID", "翻页游标不属于全球要闻名单。"
+            )
+        if _expired(snapshot):
+            raise ProblemError(
+                410, "SNAPSHOT_EXPIRED", "全球要闻名单已过期，请刷新。"
+            )
     else:
         snapshot = db.execute(
             select(FeedSnapshot)

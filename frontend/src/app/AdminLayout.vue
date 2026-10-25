@@ -2,6 +2,7 @@
 import { useRouter } from "vue-router";
 import { useAuthStore } from "../stores/auth";
 import { useReaderStore } from "../stores/reader";
+import { isMockData } from "../services/data-mode";
 
 const router = useRouter();
 const auth = useAuthStore();
@@ -32,6 +33,7 @@ const navGroups = [
     links: [
       { to: "/admin/jobs", label: "任务与清理" },
       { to: "/admin/accounts", label: "账号管理" },
+      { to: "/admin/translation", label: "翻译设置" },
     ],
   },
 ];
@@ -51,7 +53,9 @@ async function signOut() {
         >THE READER <span>ADMIN</span></RouterLink
       >
       <div class="admin-topbar__meta">
-        <span class="simulation-label">模拟环境 · 非真实数据</span>
+        <span class="simulation-label">{{
+          isMockData ? "模拟环境 · 非真实数据" : "管理端 · 真实数据"
+        }}</span>
         <span class="admin-topbar__identity">{{
           auth.user?.display_name
         }}</span>
@@ -64,7 +68,11 @@ async function signOut() {
     <div class="admin-body">
       <aside class="admin-nav" aria-label="管理导航">
         <p class="admin-nav__warning">
-          管理端为模拟交互。权限、采集、指标与清理结果都未连接真实服务。
+          {{
+            isMockData
+              ? "管理端为模拟交互。权限、采集、指标与清理结果都未连接真实服务。"
+              : "账号、采集、文章与任务由服务端检查；实验与 AI 仍为未接入状态。"
+          }}
         </p>
         <nav>
           <section v-for="group in navGroups" :key="group.label">

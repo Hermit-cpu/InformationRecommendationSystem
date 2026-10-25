@@ -2,6 +2,7 @@
 import { useRouter } from "vue-router";
 import { useAuthStore } from "../../stores/auth";
 import { useReaderStore } from "../../stores/reader";
+import { isMockData } from "../../services/data-mode";
 
 const router = useRouter();
 const auth = useAuthStore();
@@ -42,7 +43,7 @@ const entries = [
   {
     to: "/settings/model",
     title: "个人模型服务",
-    description: "管理只属于自己的模拟协议、地址与密钥状态。",
+    description: "管理只属于自己的模型协议、地址与密钥状态。",
   },
 ];
 </script>
@@ -54,9 +55,11 @@ const entries = [
         <p class="ui-eyebrow">MY READING DESK</p>
         <h1>{{ auth.user?.display_name ?? "我的阅读" }}</h1>
         <p>
-          当前账号：{{
-            auth.user?.username
-          }}。界面以模拟身份显示数据隔离，不代表真实登录或服务端权限。
+          当前账号：{{ auth.user?.username }}。{{
+            isMockData
+              ? "界面以模拟身份显示数据隔离，不代表真实登录或服务端权限。"
+              : "账号、权限与个人数据由服务端校验并按账号隔离。"
+          }}
         </p>
       </div>
       <div class="ui-actions">
@@ -84,15 +87,19 @@ const entries = [
         </div>
         <div>
           <dt>数据模式</dt>
-          <dd>固定模拟数据</dd>
+          <dd>{{ isMockData ? "固定模拟数据" : "数据库持久数据" }}</dd>
         </div>
         <div>
           <dt>会话保存</dt>
-          <dd>仅当前页面内存</dd>
+          <dd>{{ isMockData ? "仅当前页面内存" : "服务端会话" }}</dd>
         </div>
       </dl>
       <p class="ui-note">
-        切换账号请退出后使用登录页显示的另一个固定模拟身份。上一账号的个人状态会从当前页面内存中清除。
+        {{
+          isMockData
+            ? "切换账号请退出后使用登录页显示的另一个固定模拟身份。上一账号的个人状态会从当前页面内存中清除。"
+            : "切换账号请退出后重新登录；个人数据保存在服务端，不会带到其他账号。"
+        }}
       </p>
     </div>
 
@@ -112,7 +119,13 @@ const entries = [
     <section class="ui-panel me-security">
       <div>
         <h2>账号与安全</h2>
-        <p>修改密码会撤销当前会话。模拟模式不接受或持久保存真实凭据。</p>
+        <p>
+          修改密码会撤销当前会话。{{
+            isMockData
+              ? "模拟模式不接受或持久保存真实凭据。"
+              : "请使用至少 8 个字符的新密码。"
+          }}
+        </p>
       </div>
       <button
         class="ui-button"

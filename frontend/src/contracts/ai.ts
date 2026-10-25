@@ -109,7 +109,12 @@ export interface AIRun {
   answer_blocks: AnswerBlock[];
   usage: AIUsage;
   quality_status:
-    "completed" | "completed_with_warnings" | "insufficient_input" | "failed";
+    | "pending"
+    | "completed"
+    | "completed_with_warnings"
+    | "insufficient_input"
+    | "failed"
+    | "expired";
   retention_until: ISODateTime | null;
   availability: AIAvailability;
   reused?: boolean;

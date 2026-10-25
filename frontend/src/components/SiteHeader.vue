@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { computed, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { Search } from "@lucide/vue";
+import { Languages, Search } from "@lucide/vue";
+import { isMockData } from "../services/data-mode";
+import { useLanguageStore } from "../stores/language";
 
 const sections = [
   { code: "", label: "最新" },
@@ -14,7 +16,16 @@ const sections = [
 
 const route = useRoute();
 const router = useRouter();
+const language = useLanguageStore();
 const searchQuery = ref("");
+const editionDate = computed(() =>
+  new Intl.DateTimeFormat("zh-CN", {
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+    weekday: "long",
+  }).format(new Date()),
+);
 
 function submitSearch() {
   const query = searchQuery.value.trim();
@@ -43,10 +54,19 @@ function selectSection(code: string) {
   <header class="site-header">
     <div class="site-header__utility reader-wrap">
       <div class="site-header__utility-group">
-        <span class="simulation-label">模拟数据 · SIMULATION</span>
-        <time class="site-header__edition-date" datetime="2026-10-24"
-          >2026年10月24日 · 星期六</time
+        <span class="simulation-label">{{
+          isMockData ? "模拟数据 · SIMULATION" : "真实来源 · LIVE"
+        }}</span>
+        <button
+          class="site-language-toggle"
+          type="button"
+          :aria-pressed="language.showTranslation"
+          @click="language.toggle()"
         >
+          <Languages :size="13" aria-hidden="true" />
+          {{ language.showTranslation ? "中文" : "原文" }}
+        </button>
+        <time class="site-header__edition-date">{{ editionDate }}</time>
       </div>
       <nav class="site-header__account" aria-label="个人阅读导航">
         <RouterLink to="/favorites">收藏</RouterLink>
@@ -102,3 +122,24 @@ function selectSection(code: string) {
     </nav>
   </header>
 </template>
+
+<style scoped>
+.site-language-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border: 1px solid var(--color-line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--color-muted);
+  font: inherit;
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+.site-language-toggle[aria-pressed="true"] {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+</style>

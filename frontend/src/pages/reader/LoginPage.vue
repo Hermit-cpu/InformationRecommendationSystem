@@ -96,7 +96,7 @@ function applyDemo() {
 async function submit() {
   error.value = null;
   if (!username.value.trim() || !password.value) {
-    error.value = "请输入模拟账号和密码。";
+    error.value = isMockData ? "请输入模拟账号和密码。" : "请输入账号和密码。";
     return;
   }
   submitting.value = true;
@@ -109,7 +109,9 @@ async function submit() {
         : returnTo,
     );
   } catch {
-    error.value = "模拟账号或密码不正确。";
+    error.value = isMockData
+      ? "模拟账号或密码不正确。"
+      : "账号或密码不正确，请确认后重试。";
   } finally {
     submitting.value = false;
   }
@@ -146,7 +148,7 @@ async function submit() {
         <div class="login-card__top">
           <p class="login-card__eyebrow">
             <ShieldCheck :size="13" aria-hidden="true" />
-            READER ACCESS · 模拟环境
+            {{ isMockData ? "READER ACCESS · 模拟环境" : "READER ACCESS" }}
           </p>
           <h1>登录</h1>
           <p class="login-card__intro">
@@ -162,7 +164,7 @@ async function submit() {
               v-model="username"
               name="username"
               autocomplete="username"
-              placeholder="reader-a"
+              :placeholder="isMockData ? 'reader-a' : '输入账号'"
             />
           </label>
           <label class="login-field">
@@ -172,7 +174,7 @@ async function submit() {
               name="password"
               type="password"
               autocomplete="current-password"
-              placeholder="输入模拟密码"
+              :placeholder="isMockData ? '输入模拟密码' : '输入密码'"
             />
           </label>
           <p v-if="error" class="login-error" role="alert">{{ error }}</p>

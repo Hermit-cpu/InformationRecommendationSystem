@@ -36,7 +36,7 @@ def create_session(
         kind=kind,
         user_id=user_id,
         token_hash=token_hash(token),
-        csrf_token=csrf,
+        csrf_hash=token_hash(csrf),
         expires_at=datetime.now(UTC)
         + timedelta(
             seconds=(
@@ -87,13 +87,20 @@ def rotate_session(db: Session, row: SessionRow) -> tuple[str, str]:
         kind="authenticated",
         user_id=row.user_id,
         token_hash=token_hash(new_token),
-        csrf_token=new_csrf,
+        csrf_hash=token_hash(new_csrf),
         expires_at=datetime.now(UTC)
         + timedelta(seconds=settings.session_ttl_seconds),
     )
     db.add(replacement)
     db.flush()
     return new_token, new_csrf
+
+
+def rotate_csrf(row: SessionRow) -> str:
+    """数据库只保存摘要；页面每次取防伪令牌时轮换并返回新明文。"""
+    csrf = generate_token()
+    row.csrf_hash = token_hash(csrf)
+    return csrf
 
 
 def revoke_session(db: Session, row: SessionRow) -> None:

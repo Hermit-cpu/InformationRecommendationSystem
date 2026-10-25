@@ -131,7 +131,7 @@ GET与写操作分开、PUT的幂等语义及If-Match条件更新参考[HTTP官�
 
 `content_kind`为text_article/image_article/video_link；封面可为null，不补造图片。视频条目还可含video_reference，但首版页面只声明external_link/placeholder能力，不返回虚构时长，不因有视频URL就宣称能播放或理解。正文媒体分别携带caption、credit和权限状态。
 
-ArticleDetail在卡片基础上补充author、original_links、可用content_versions、文本blocks及允许的操作。已撤下资讯从公开列表移除；本人收藏／笔记／历史可保留最小元数据与withdrawn标记，正文和图片按权限关闭，已有笔记仍能查看。
+ArticleDetail在卡片基础上补充author、original_links、可用content_versions、文本blocks及允许的操作。已撤下资讯从公开列表移除；本人收藏／笔记／历史可保留最小元数据与withdrawn标记，正文和图片按权限关闭，已有笔记仍能查看。卡片与详情可选返回 `translation` 对象（language、status、machine_generated、title、summary、provider、model），只有状态为 ready 时才展示；机器译文不进入英文检索。
 
 ## 已读、兴趣与不感兴趣
 
@@ -239,6 +239,7 @@ world由系统定时／管理变更触发生成。精选创建或撤回后排队
 | GET | `/me/ai-runs` | 本人按文章／版本查回已有结果；可指定completed优先的排序；读取不再次调用模型，即使配置已删除也可读仍允许保留的旧结果 |
 | GET | `/me/ai-runs/{run_id}` | 任务状态、实际输入范围、协议／模型快照、结果、术语、引用及供应商实际返回的用量 |
 | GET | `/me/ai-runs/{run_id}/input` | 可带segment_key；仅返回该结果实际输入中允许当前用户查看且仍保留的片段；不可用时明确标记 |
+| POST | `/me/ai-runs/{run_id}/cancellations` | 提交本人 AI 任务取消意图；不承诺外部请求立即停止或不计用量 |
 | DELETE | `/me/ai-runs/{run_id}` | 本稿建议提供本人结果清理；运行中先走取消流程，完成后清理私有输入输出及受控文件依赖；作为追问依据的根解读删除时一并关闭并清理依赖对话 |
 | POST | `/me/article-conversations` | Idempotency-Key；以本人有效的root_run_id创建文章内对话；只建记录，不调用模型，201 |
 | GET | `/me/article-conversations` | 按article_id／根解读查回本人的对话与到期状态，不调用模型 |
@@ -387,8 +388,8 @@ stateDiagram-v2
 | --- | --- | --- |
 | GET | `/admin/overview` | 来源、资讯、近期采集与失败任务汇总，带统计时间；不暴露私人笔记或密钥 |
 | GET | `/admin/sources` | 来源配置、调度与最近状态，鉴权字段脱敏 |
-| POST | `/admin/sources` | 创建配置；仅校验字段，网络验证／采集另走显式任务 |
-| PATCH | `/admin/sources/{source_id}` | If-Match；修改、启停及权限配置，生成revision并审计 |
+| POST | `/admin/sources` | 创建配置；name、feed_url、default_topic、schedule、rights_policy；仅校验字段，网络验证／采集另走显式任务 |
+| PATCH | `/admin/sources/{source_id}` | If-Match；修改、启停、默认主题及权限配置，生成revision并审计 |
 | POST | `/admin/sources/{source_id}/ingest-jobs` | Idempotency-Key；提交该来源的采集任务，202 |
 | GET | `/admin/ingest-batches` | 按来源／状态列批次 |
 | GET | `/admin/ingest-batches/{batch_id}` | 版本、计数、时间和业务结果 |
@@ -402,7 +403,7 @@ stateDiagram-v2
 | GET | `/admin/runtime-config` | 当前个人推荐／要闻策略、特征版本与revision |
 | PATCH | `/admin/runtime-config` | If-Match；原子切换已就绪版本，禁止激活未完成特征模型 |
 | GET | `/admin/feature-models` | 在线特征词表、拟合范围、状态与文件校验值 |
-| POST | `/admin/feature-build-jobs` | Idempotency-Key；从受控在线数据清单创建特征构建任务 |
+| POST | `/admin/feature-models` | 从当前有效文章构建版本化 TF-IDF 词表/IDF；可显式 activate，返回文档数与词表大小 |
 | GET | `/admin/curations` | 精选列表、时间范围及状态 |
 | POST | `/admin/curations` | article_id、priority、starts_at、ends_at?，校验后创建 |
 | PATCH | `/admin/curations/{curation_id}` | If-Match；修改期限／优先级或撤回；生成后续要闻更新任务 |
@@ -421,7 +422,9 @@ stateDiagram-v2
 | GET | `/admin/users` | 账号、角色、启停状态；不带个人模型／内容 |
 | POST | `/admin/users` | username、display_name、role、initial_password；密码writeOnly，要求首次修改 |
 | PATCH | `/admin/users/{user_id}` | If-Match；角色／状态等白名单字段；禁止停用或降级最后一个可用管理员 |
-| POST | `/admin/users/{user_id}/password-resets` | Idempotency-Key；写入新临时密码、强制修改、撤销会话；不回显密码、不写日志 |
+| POST | `/admin/users/{user_id}/password-resets` | Idempotency-Key；管理员提交 `new_password`（writeOnly），写入新临时密码、强制修改、撤销会话；响应与日志不回显密码 |
+| GET | `/admin/translation-config` | 读取系统翻译开关、Base URL、模型、has_key/key_hint、revision/ETag；不返回密钥 |
+| PUT | `/admin/translation-config` | If-Match（首次 If-None-Match:*）；保存 OpenAI 兼容地址、模型与 writeOnly api_key；密钥加密存储、更换地址必须重新提供密钥 |
 | GET | `/admin/audit-events` | 查看必要脱敏管理审计 |
 | POST | `/admin/cleanup-previews` | 创建受控清理范围的预览任务，返回候选、依赖、影响数量及plan_digest |
 | POST | `/admin/cleanup-jobs` | Idempotency-Key；带preview_id、plan_digest及明确确认字段；过期或依赖变化返回PREVIEW_STALE，不按旧预览继续删 |

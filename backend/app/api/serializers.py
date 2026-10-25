@@ -5,6 +5,7 @@ from __future__ import annotations
 import uuid
 from collections import defaultdict
 from datetime import datetime
+from urllib.parse import urlsplit
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session as DbSession
@@ -25,6 +26,37 @@ DEFAULT_VIEWER_STATE = {
     "is_disliked": False,
     "has_note": False,
 }
+
+
+def _translation(version: ArticleVersion, *, include_status: bool = False) -> dict | None:
+    ready = bool(
+        version.translation_status == "ready" and version.title_zh
+    )
+    if not ready and not include_status:
+        return None
+    if version.translation_status == "none":
+        return None
+    return {
+        "language": "zh-CN",
+        "status": version.translation_status,
+        "machine_generated": True,
+        "title": version.title_zh,
+        "summary": version.summary_zh,
+        "provider": version.translation_provider,
+        "model": version.translation_model,
+        "error_code": version.translation_error,
+        "translated_at": _iso(version.translated_at),
+    }
+
+
+def _is_web_url(value: str | None) -> bool:
+    if not value:
+        return False
+    try:
+        parts = urlsplit(value)
+    except ValueError:
+        return False
+    return parts.scheme.lower() in ("http", "https") and bool(parts.netloc)
 
 
 def _iso(value: datetime | None) -> str | None:
@@ -149,7 +181,7 @@ def _content_kind(media_list: list[ArticleMedia]) -> str:
 
 def _video_reference(media_list: list[ArticleMedia]) -> dict | None:
     for media in media_list:
-        if media.kind == "video_link" and media.original_url:
+        if media.kind == "video_link" and _is_web_url(media.original_url):
             return {"capability": "external_link", "url": media.original_url}
     for media in media_list:
         if media.kind == "video_link":
@@ -207,6 +239,9 @@ def serialize_card(
     if sort_time is not None or sort_time_kind is not None:
         card["sort_time"] = _iso(sort_time)
         card["sort_time_kind"] = sort_time_kind
+    translation = _translation(version)
+    if translation is not None:
+        card["translation"] = translation
     video = _video_reference(media_list)
     if video is not None:
         card["video_reference"] = video
@@ -220,12 +255,18 @@ def serialize_detail(
     origins: list[tuple[ArticleOrigin, Source]],
     media_list: list[ArticleMedia],
     viewer_state: dict,
+    *,
+    include_content: bool = True,
 ) -> dict:
-    contents = db.execute(
-        select(ContentVersion)
-        .where(ContentVersion.article_version_id == version.id)
-        .order_by(ContentVersion.acquired_at, ContentVersion.id)
-    ).scalars().all()
+    contents = (
+        db.execute(
+            select(ContentVersion)
+            .where(ContentVersion.article_version_id == version.id)
+            .order_by(ContentVersion.acquired_at, ContentVersion.id)
+        ).scalars().all()
+        if include_content
+        else []
+    )
     content_versions = []
     for content in contents:
         if not content.display_allowed or content.availability != "available":
@@ -248,9 +289,16 @@ def serialize_detail(
             "original_links": [
                 {"source_id": str(origin.source_id), "url": origin.original_url}
                 for origin, _ in origins
+                if _is_web_url(origin.original_url)
             ],
             "content_versions": content_versions,
             "allowed_actions": ["detail_open"],
+            "withdrawn_reason": article.withdrawn_reason
+            if article.display_status == "withdrawn"
+            else None,
         }
     )
+    translation = _translation(version, include_status=True)
+    if translation is not None:
+        card["translation"] = translation
     return card

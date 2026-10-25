@@ -28,6 +28,7 @@ class Source(Base):
     name: Mapped[str] = mapped_column(String(120))
     feed_url: Mapped[str] = mapped_column(Text, unique=True)
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    default_topic: Mapped[str | None] = mapped_column(String(32), nullable=True)
     schedule: Mapped[dict] = mapped_column(JSONB, default=dict)
     language: Mapped[str] = mapped_column(String(8), default="en")
     policy: Mapped[dict] = mapped_column(JSONB, default=dict)
@@ -114,6 +115,23 @@ class ArticleVersion(Base):
     metadata_hash: Mapped[str] = mapped_column(String(64))
     search_document: Mapped[object | None] = mapped_column(
         TSVECTOR, nullable=True
+    )
+    title_zh: Mapped[str | None] = mapped_column(Text, nullable=True)
+    summary_zh: Mapped[str | None] = mapped_column(Text, nullable=True)
+    translation_status: Mapped[str] = mapped_column(
+        String(16), default="none"
+    )
+    translation_provider: Mapped[str | None] = mapped_column(
+        String(64), nullable=True
+    )
+    translation_model: Mapped[str | None] = mapped_column(
+        String(128), nullable=True
+    )
+    translation_error: Mapped[str | None] = mapped_column(
+        String(64), nullable=True
+    )
+    translated_at: Mapped[object | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
     )
     created_at: Mapped[object] = mapped_column(
         DateTime(timezone=True), default=utcnow, server_default=func.now()

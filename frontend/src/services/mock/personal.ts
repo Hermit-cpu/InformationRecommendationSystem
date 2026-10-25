@@ -1391,6 +1391,22 @@ export function createPersonalMockLayer(): PersonalMockLayer {
       );
       return clone(turn);
     },
+    async cancelRun(runId) {
+      const data = requireUser();
+      for (const run of data.runs.values()) {
+        if (run.run_id === runId) {
+          run.state = "cancelled";
+          run.availability = "unavailable";
+          return;
+        }
+      }
+      throw mockProblem(
+        404,
+        "AI_RUN_NOT_FOUND",
+        "Run not found",
+        "The AI run is unavailable.",
+      );
+    },
   };
 
   const demo: DemoControlServices = {

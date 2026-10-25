@@ -27,6 +27,23 @@ function messageOf(cause: unknown, fallback: string): string {
   return cause instanceof ReaderServiceError ? cause.detail : fallback;
 }
 
+function relationshipLabel(value: string): string {
+  if (value === "unverified") return "关系未标注";
+  return value;
+}
+
+function safeExternalUrl(value: string | null): string | null {
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" || url.protocol === "http:"
+      ? url.href
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 async function load() {
   loading.value = true;
   error.value = null;
@@ -219,15 +236,15 @@ onMounted(load);
       <ul class="origin-list">
         <li v-for="origin in origins" :key="origin.source_id">
           <strong>{{ origin.source_name }}</strong>
-          <span>{{ origin.relationship }}</span>
+          <span>{{ relationshipLabel(origin.relationship) }}</span>
           <a
-            v-if="origin.url"
-            :href="origin.url"
+            v-if="safeExternalUrl(origin.url)"
+            :href="safeExternalUrl(origin.url)!"
             target="_blank"
             rel="noopener noreferrer"
             >{{ origin.url }}</a
           >
-          <span v-else>未提供原始链接</span>
+          <span v-else>原始链接因安全原因不可打开</span>
         </li>
       </ul>
       <p class="ui-note">

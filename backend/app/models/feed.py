@@ -51,6 +51,10 @@ class FeatureModel(Base):
     )
     preprocessor_version: Mapped[str] = mapped_column(String(32), default="")
     feature_hash: Mapped[str] = mapped_column(String(64), default="")
+    vocabulary: Mapped[list] = mapped_column(JSONB, default=list)
+    idf: Mapped[list] = mapped_column(JSONB, default=list)
+    parameters: Mapped[dict] = mapped_column(JSONB, default=dict)
+    document_count: Mapped[int] = mapped_column(Integer, default=0)
     status: Mapped[str] = mapped_column(String(16), default="pending")
     created_at: Mapped[object] = mapped_column(
         DateTime(timezone=True), default=utcnow

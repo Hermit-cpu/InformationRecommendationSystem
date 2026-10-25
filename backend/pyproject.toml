@@ -14,6 +14,9 @@ dependencies = [
   "httpx>=0.28",
   "feedparser>=6.0",
   "argon2-cffi>=23.1",
+  "croniter>=2.0",
+  "trafilatura>=1.12",
+  "cryptography>=43",
 ]
 
 [project.optional-dependencies]

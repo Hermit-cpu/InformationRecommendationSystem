@@ -35,6 +35,7 @@ export interface AdminSource {
   name: string;
   feed_url: string;
   enabled: boolean;
+  default_topic?: string | null;
   schedule: string;
   rights_policy:
     "metadata_only" | "summary_allowed" | "full_text_allowed" | "unverified";
@@ -45,9 +46,28 @@ export interface AdminSource {
   last_checked_at: ISODateTime | null;
 }
 
+export interface TranslationConfig {
+  enabled: boolean;
+  base_url: string;
+  model: string;
+  has_key: boolean;
+  key_hint: string | null;
+  revision: number;
+  etag: string;
+  updated_at: string | null;
+}
+
+export interface TranslationConfigInput {
+  enabled: boolean;
+  base_url: string;
+  model: string;
+  api_key?: string;
+}
+
 export interface AdminSourceInput {
   name: string;
   feed_url: string;
+  default_topic?: string | null;
   schedule: string;
   rights_policy: AdminSource["rights_policy"];
 }
@@ -58,7 +78,7 @@ export interface AdminArticleOrigin {
   source_id: UUID;
   source_name: string;
   url: string | null;
-  relationship: "independent_report" | "syndicated" | "unknown";
+  relationship: "independent_report" | "syndicated" | "unknown" | "unverified";
 }
 
 export interface AdminArticle {
@@ -97,16 +117,28 @@ export interface AlgorithmConfig {
   id: UUID;
   algorithm: "rule_based" | "content_based" | "hybrid";
   schema_version: string;
-  parameters: Record<string, number | string | boolean>;
+  parameters: Record<string, unknown>;
   config_hash: string;
   code_version: string;
   created_at: ISODateTime;
   status: "draft" | "ready" | "active";
 }
 
+export interface FeatureModel {
+  id: UUID;
+  status: "pending" | "ready" | "failed";
+  document_count: number;
+  vocabulary_size: number;
+  feature_hash: string;
+  parameters: Record<string, unknown>;
+  created_at: ISODateTime;
+  active: boolean;
+}
+
 export interface RuntimeConfig {
   recommendations_algorithm_id: UUID;
   world_algorithm_id: UUID;
+  feature_model_id: UUID | null;
   feature_model_version: string;
   revision: number;
   etag: string;

@@ -2,6 +2,7 @@
 import { onMounted, ref } from "vue";
 import type { AdminOverview } from "../../contracts/admin";
 import { services } from "../../services";
+import { isMockData } from "../../services/data-mode";
 
 const overview = ref<AdminOverview | null>(null);
 const loading = ref(true);
@@ -26,10 +27,16 @@ onMounted(load);
   <section class="ui-page">
     <header class="ui-page-header">
       <div class="ui-page-header__copy">
-        <p class="ui-eyebrow">ADMIN OVERVIEW · SIMULATED</p>
+        <p class="ui-eyebrow">
+          {{ isMockData ? "ADMIN OVERVIEW · SIMULATED" : "ADMIN OVERVIEW" }}
+        </p>
         <h1>管理总览</h1>
         <p>
-          来源、资讯、近期采集与失败任务摘要。所有数量和状态均为固定模拟值，不是真实采集或实验证据。
+          {{
+            isMockData
+              ? "来源、资讯、近期采集与失败任务摘要。所有数量和状态均为固定模拟值，不是真实采集或实验证据。"
+              : "来源、资讯、近期采集与失败任务摘要，数据来自服务端数据库。"
+          }}
         </p>
       </div>
       <button class="ui-button" type="button" @click="load">重新读取</button>
@@ -69,7 +76,8 @@ onMounted(load);
             <h2>近期采集批次</h2>
           </div>
           <span class="ui-badge ui-badge--muted"
-            >模拟 · {{ overview.generated_at }}</span
+            >{{ isMockData ? "模拟" : "生成于" }} ·
+            {{ overview.generated_at }}</span
           >
         </div>
         <div class="ui-table-wrap">
@@ -115,7 +123,7 @@ onMounted(load);
         >
         <RouterLink to="/admin/jobs">查看失败任务 <span>→</span></RouterLink>
         <RouterLink to="/admin/data-quality"
-          >核对模拟质量 <span>→</span></RouterLink
+          >核对数据质量 <span>→</span></RouterLink
         >
       </div>
     </template>

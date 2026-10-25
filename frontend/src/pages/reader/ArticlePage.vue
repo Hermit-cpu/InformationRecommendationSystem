@@ -17,10 +17,12 @@ import ArticlePersonalActions from "../../features/article/ArticlePersonalAction
 import SimilarArticles from "../../features/article/SimilarArticles.vue";
 import { services } from "../../services";
 import { useReaderStore } from "../../stores/reader";
+import { useLanguageStore } from "../../stores/language";
 
 const route = useRoute();
 const router = useRouter();
 const reader = useReaderStore();
+const language = useLanguageStore();
 const article = ref<ArticleDetail | null>(null);
 const loading = ref(false);
 const detailError = ref(false);
@@ -34,6 +36,22 @@ const noteOpen = ref(false);
 let requestSerial = 0;
 
 const articleId = computed(() => String(route.params.articleId ?? ""));
+const translationReady = computed(
+  () =>
+    language.showTranslation &&
+    article.value?.translation?.status === "ready" &&
+    Boolean(article.value.translation.title),
+);
+const displayTitle = computed(() =>
+  translationReady.value
+    ? (article.value?.translation?.title ?? article.value?.title ?? "")
+    : (article.value?.title ?? ""),
+);
+const displaySummary = computed(() =>
+  translationReady.value
+    ? (article.value?.translation?.summary ?? article.value?.summary)
+    : article.value?.summary,
+);
 const source = computed(() => reader.articleSource);
 const sourceNames = computed(
   () =>
@@ -210,9 +228,20 @@ function openSimilar(nextId: UUID) {
                 : "文字报道"
           }}
         </p>
-        <h1 id="article-title">{{ article.title }}</h1>
-        <p v-if="article.summary" class="article-header__summary">
-          {{ article.summary }}
+        <h1 id="article-title">{{ displayTitle }}</h1>
+        <p v-if="displaySummary" class="article-header__summary">
+          {{ displaySummary }}
+        </p>
+        <p v-if="translationReady" class="article-header__translation">
+          机器翻译 · 原文为准
+        </p>
+        <p
+          v-else-if="
+            language.showTranslation && article.translation?.status === 'failed'
+          "
+          class="article-header__translation"
+        >
+          中文翻译暂不可用，当前显示英文原文。
         </p>
         <div class="article-header__meta">
           <span v-if="article.author">{{ article.author }}</span>
@@ -391,6 +420,13 @@ function openSimilar(nextId: UUID) {
   color: var(--color-muted);
   font-size: clamp(0.98rem, 1.3vw, 1.12rem);
   line-height: 1.65;
+}
+.article-header__translation {
+  margin: -10px auto 16px;
+  color: var(--color-muted);
+  font-size: 0.74rem;
+  letter-spacing: 0.04em;
+  text-align: center;
 }
 .article-header__meta {
   display: flex;

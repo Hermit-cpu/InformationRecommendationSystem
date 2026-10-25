@@ -151,8 +151,22 @@ def list_favorites(
                 ArticleVersion.summary.icontains(keyword),
             )
         )
+    filter_context = {
+        "group_id": str(group_id) if group_id else "",
+        "ungrouped": bool(ungrouped),
+        "q": q or "",
+    }
     if cursor:
         payload = decode_cursor(cursor)
+        if any(
+            payload.get(key) != value
+            for key, value in filter_context.items()
+        ):
+            raise ProblemError(
+                400,
+                "CURSOR_EXPIRED",
+                "翻页游标与当前筛选条件不匹配，请重新查询。",
+            )
         conditions.append(
             (Favorite.created_at < payload["last_created"])
             | (
@@ -182,6 +196,7 @@ def list_favorites(
         last = rows[-1][0]
         next_cursor = encode_cursor(
             {
+                **filter_context,
                 "last_created": last.created_at.isoformat(),
                 "last_id": str(last.id),
             }
@@ -206,6 +221,7 @@ def add_favorite(
     if favorite is None:
         favorite = Favorite(user_id=user.id, article_id=article.id)
         db.add(favorite)
+        user.preference_revision += 1
         db.flush()
     pair = _load_favorite_article(db, favorite)
     if pair is None:
@@ -232,9 +248,11 @@ def remove_favorite(
     if favorite is None:
         raise ProblemError(404, "FAVORITE_NOT_FOUND", "尚未收藏该文章。")
     pair = _load_favorite_article(db, favorite)
-    snapshot: dict | None = None
-    if pair is not None:
-        snapshot = _serialize_favorite(db, user, favorite, pair[0], pair[1])
+    if pair is None:
+        raise ProblemError(
+            409, "ARTICLE_NOT_READY", "文章暂无可用版本，暂不能取消收藏。"
+        )
+    snapshot = _serialize_favorite(db, user, favorite, pair[0], pair[1])
     # 取消收藏清除全部组关系；笔记与历史保留，不作负反馈。
     db.execute(
         delete(FavoriteGroupItem).where(FavoriteGroupItem.favorite_id == favorite.id)
@@ -242,8 +260,6 @@ def remove_favorite(
     db.delete(favorite)
     user.preference_revision += 1
     db.commit()
-    if snapshot is None:
-        raise ProblemError(404, "ARTICLE_NOT_READY", "文章暂无可用版本。")
     return snapshot
 
 
@@ -292,6 +308,8 @@ def set_favorite_groups(
     }
     to_add = set(desired) - existing
     to_remove = existing - set(desired)
+    if to_add or to_remove:
+        user.preference_revision += 1
     for group_id in to_remove:
         db.execute(
             delete(FavoriteGroupItem).where(
@@ -609,8 +627,22 @@ def list_notes(
                 )
             )
         )
+    filter_context = {
+        "q": q or "",
+        "article_id": str(article_id) if article_id else "",
+        "group_id": str(group_id) if group_id else "",
+    }
     if cursor:
         payload = decode_cursor(cursor)
+        if any(
+            payload.get(key) != value
+            for key, value in filter_context.items()
+        ):
+            raise ProblemError(
+                400,
+                "CURSOR_EXPIRED",
+                "翻页游标与当前筛选条件不匹配，请重新查询。",
+            )
         conditions.append(
             (Note.updated_at < payload["last_updated"])
             | (
@@ -653,6 +685,7 @@ def list_notes(
         last_note = rows[-1][0]
         next_cursor = encode_cursor(
             {
+                **filter_context,
                 "last_updated": last_note.updated_at.isoformat(),
                 "last_id": str(last_note.id),
             }

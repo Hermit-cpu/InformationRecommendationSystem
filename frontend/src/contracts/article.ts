@@ -26,6 +26,18 @@ export type VideoReference =
 
 export type SortTimeKind = "published_at" | "first_seen_at" | "relevance";
 
+export interface ArticleTranslation {
+  language: string;
+  status: "ready" | "failed" | "unconfigured" | string;
+  machine_generated: boolean;
+  title: string | null;
+  summary: string | null;
+  provider: string | null;
+  model: string | null;
+  error_code: string | null;
+  translated_at: ISODateTime | null;
+}
+
 export interface ArticleCard {
   article_id: UUID;
   article_version_id: UUID;
@@ -43,6 +55,9 @@ export interface ArticleCard {
   sort_time?: ISODateTime | null;
   sort_time_kind?: SortTimeKind | null;
   video_reference?: VideoReference;
+  translation?: ArticleTranslation;
+  similarity?: number;
+  similarity_basis?: string;
 }
 
 export interface OriginalLink {

@@ -46,7 +46,7 @@ async function create() {
       validUntil.value ? new Date(validUntil.value).toISOString() : null,
     );
     curations.value.push(created);
-    notice.value = "模拟精选已创建。精选变化不会改写旧快照中的顺序。";
+    notice.value = "精选已创建。精选变化不会改写旧快照中的顺序。";
   } catch (cause) {
     error.value = messageOf(cause, "精选创建失败。");
   }
@@ -119,11 +119,11 @@ onMounted(load);
             v-model="validUntil"
             class="ui-input"
             type="datetime-local"
-          /><small>留空表示不预设截止时间；规则仍为模拟。</small>
+          /><small>留空表示不预设截止时间；精选变化会在后续快照中生效。</small>
         </div>
       </div>
       <button class="ui-button ui-button--primary" type="submit">
-        创建模拟精选
+        创建精选
       </button>
     </form>
 

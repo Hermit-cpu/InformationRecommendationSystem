@@ -15,9 +15,12 @@ import type {
   DatasetVersion,
   ExperimentRun,
   ExperimentRunInput,
+  FeatureModel,
   IngestBatch,
   QualityReport,
   RuntimeConfig,
+  TranslationConfig,
+  TranslationConfigInput,
 } from "../../contracts/admin";
 import type { AdminServices } from "../types";
 import { assertAdminBoundary, type PersonalMockLayer } from "./personal";
@@ -33,6 +36,16 @@ const DATASET_PREFIX = "a6000000-0000-4000-8000-";
 const EXPERIMENT_PREFIX = "a7000000-0000-4000-8000-";
 const ACCOUNT_PREFIX = "a8000000-0000-4000-8000-";
 const PREVIEW_PREFIX = "a9000000-0000-4000-8000-";
+let translationConfig: TranslationConfig = {
+  enabled: false,
+  base_url: "",
+  model: "",
+  has_key: false,
+  key_hint: null,
+  revision: 0,
+  etag: '"translation_config-1-r0"',
+  updated_at: null,
+};
 
 function id(prefix: string, sequence: number): string {
   return `${prefix}${String(sequence).padStart(12, "0")}`;
@@ -382,9 +395,22 @@ export function createAdminMockLayer(
       etag: etag("curation", id(CURATION_PREFIX, 2), 2),
     },
   ];
+  const featureModels: FeatureModel[] = [
+    {
+      id: id(CONFIG_PREFIX, 90),
+      status: "ready",
+      document_count: 6,
+      vocabulary_size: 128,
+      feature_hash: "mock-feature-2026-10",
+      parameters: { vectorizer: "tfidf-en-v1", min_df: 2 },
+      created_at: NOW,
+      active: true,
+    },
+  ];
   let runtime: RuntimeConfig = {
     recommendations_algorithm_id: id(CONFIG_PREFIX, 3),
     world_algorithm_id: id(CONFIG_PREFIX, 1),
+    feature_model_id: id(CONFIG_PREFIX, 90),
     feature_model_version: "mock-feature-2026-10",
     revision: 3,
     etag: etag("runtime", "config", 3),
@@ -656,6 +682,35 @@ export function createAdminMockLayer(
     async runtimeConfig() {
       guard();
       return clone(runtime);
+    },
+    async featureModels() {
+      guard();
+      return clone(featureModels);
+    },
+    async createFeatureModel(maxFeatures, activate) {
+      guard();
+      const created: FeatureModel = {
+        id: id(CONFIG_PREFIX, 200 + featureModels.length),
+        status: "ready",
+        document_count: 6,
+        vocabulary_size: Math.min(maxFeatures, 128),
+        feature_hash: `mock-feature-${featureModels.length + 1}`,
+        parameters: { vectorizer: "tfidf-en-v1", max_features: maxFeatures },
+        created_at: NOW,
+        active: activate,
+      };
+      if (activate) {
+        featureModels.forEach((item) => (item.active = false));
+        runtime = {
+          ...runtime,
+          feature_model_id: created.id,
+          feature_model_version: created.feature_hash,
+          revision: runtime.revision + 1,
+          etag: etag("runtime", "config", runtime.revision + 1),
+        };
+      }
+      featureModels.push(created);
+      return clone(created);
     },
     async updateRuntimeConfig(patch, currentEtag) {
       guard();
@@ -1116,7 +1171,7 @@ export function createAdminMockLayer(
       target.etag = etag("account", target.id, target.revision);
       return clone(target);
     },
-    async resetPassword(accountId) {
+    async resetPassword(accountId, _newPassword: string) {
       guard();
       const target = accounts.find((item) => item.id === accountId);
       if (!target)
@@ -1147,6 +1202,43 @@ export function createAdminMockLayer(
         plan_digest: `mock-plan-${previewSequence}`,
         generated_at: NOW,
       };
+    },
+    async translationConfig() {
+      guard();
+      return clone(translationConfig);
+    },
+    async updateTranslationConfig(input: TranslationConfigInput, currentEtag) {
+      guard();
+      if ((currentEtag ?? translationConfig.etag) !== translationConfig.etag) {
+        throw mockProblem(
+          412,
+          "REVISION_CONFLICT",
+          "Translation config changed",
+          "翻译配置已被另一个页面修改。",
+        );
+      }
+      if (input.enabled && !input.api_key && !translationConfig.has_key) {
+        throw mockProblem(
+          422,
+          "TRANSLATION_KEY_REQUIRED",
+          "API key required",
+          "首次启用翻译需要提供密钥。",
+        );
+      }
+      translationConfig = {
+        ...translationConfig,
+        enabled: input.enabled,
+        base_url: input.base_url,
+        model: input.model,
+        has_key: Boolean(input.api_key) || translationConfig.has_key,
+        key_hint: input.api_key
+          ? `…${input.api_key.slice(-4)}`
+          : translationConfig.key_hint,
+        revision: translationConfig.revision + 1,
+        etag: `"translation_config-1-r${translationConfig.revision + 1}"`,
+        updated_at: NOW,
+      };
+      return clone(translationConfig);
     },
     async auditEvents() {
       guard();

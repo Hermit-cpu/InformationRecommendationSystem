@@ -46,7 +46,7 @@ class SessionRow(Base):
     )
     kind: Mapped[str] = mapped_column(String(16))  # preauth / authenticated
     token_hash: Mapped[str] = mapped_column(String(64), unique=True)
-    csrf_token: Mapped[str] = mapped_column(String(64))
+    csrf_hash: Mapped[str] = mapped_column(String(64))
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     last_seen_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, server_default=func.now()
@@ -65,3 +65,20 @@ class SessionRow(Base):
     metadata_: Mapped[dict] = mapped_column("metadata", JSONB, default=dict)
 
     user: Mapped[User | None] = relationship(back_populates="sessions")
+
+
+class LoginThrottle(Base):
+    """按账号与来源 IP 散列键记录失败窗口，避免换会话绕过限流。"""
+
+    __tablename__ = "login_throttles"
+
+    scope: Mapped[str] = mapped_column(String(16), primary_key=True)
+    key_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    failed_count: Mapped[int] = mapped_column(default=0)
+    window_started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    blocked_until: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, server_default=func.now()
+    )

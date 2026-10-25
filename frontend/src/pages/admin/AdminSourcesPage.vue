@@ -10,9 +10,22 @@ const loading = ref(true);
 const busy = ref(false);
 const error = ref<string | null>(null);
 const notice = ref<string | null>(null);
+const topics = [
+  { code: "world", label: "国际" },
+  { code: "politics", label: "政治" },
+  { code: "business", label: "财经" },
+  { code: "technology", label: "科技" },
+  { code: "science", label: "科学" },
+  { code: "health", label: "健康" },
+  { code: "environment", label: "环境" },
+  { code: "culture", label: "文化" },
+  { code: "sports", label: "体育" },
+  { code: "education", label: "教育" },
+];
 const form = reactive({
   name: "",
   feed_url: "https://example.invalid/new-feed.xml",
+  default_topic: "",
   schedule: "0 */6 * * *",
   rights_policy: "unverified" as AdminSource["rights_policy"],
 });
@@ -21,6 +34,7 @@ const editOpen = ref(false);
 const editForm = reactive({
   name: "",
   feed_url: "",
+  default_topic: "",
   schedule: "",
   rights_policy: "unverified" as AdminSource["rights_policy"],
 });
@@ -45,7 +59,10 @@ async function create() {
   busy.value = true;
   error.value = null;
   try {
-    const created = await services.admin.createSource({ ...form });
+    const created = await services.admin.createSource({
+      ...form,
+      default_topic: form.default_topic || null,
+    });
     sources.value.push(created);
     form.name = "";
     notice.value = "来源配置已保存，但尚未启用，也不代表网络验证或采集成功。";
@@ -60,6 +77,7 @@ function openEdit(source: AdminSource) {
   editing.value = source;
   editForm.name = source.name;
   editForm.feed_url = source.feed_url;
+  editForm.default_topic = source.default_topic ?? "";
   editForm.schedule = source.schedule;
   editForm.rights_policy = source.rights_policy;
   editOpen.value = true;
@@ -72,7 +90,7 @@ async function saveEdit() {
   try {
     const updated = await services.admin.updateSource(
       editing.value.id,
-      { ...editForm },
+      { ...editForm, default_topic: editForm.default_topic || null },
       editing.value.etag,
     );
     Object.assign(editing.value, updated);
@@ -128,7 +146,7 @@ onMounted(load);
         <p class="ui-eyebrow">SOURCES & INGESTION · SIMULATED</p>
         <h1>来源与采集</h1>
         <p>
-          保存配置不等于网络可用或获得转载许可。单源失败不阻断其他来源，手动采集仅创建模拟任务。
+          保存配置不等于网络可用或获得转载许可。单源失败不阻断其他来源；手动采集会创建真实持久任务。
         </p>
       </div>
       <button class="ui-button" type="button" @click="load">重新读取</button>
@@ -141,7 +159,7 @@ onMounted(load);
     <p v-if="notice" class="ui-state" role="status">{{ notice }}</p>
 
     <form class="ui-panel source-form" @submit.prevent="create">
-      <h2>添加模拟来源</h2>
+      <h2>添加来源</h2>
       <div class="ui-fields source-form__fields">
         <div class="ui-field">
           <label for="source-name">名称</label
@@ -161,6 +179,24 @@ onMounted(load);
             type="url"
             required
           />
+        </div>
+        <div class="ui-field">
+          <label for="source-topic">默认主题</label>
+          <select
+            id="source-topic"
+            v-model="form.default_topic"
+            class="ui-select"
+          >
+            <option value="">不预设（按来源分类）</option>
+            <option
+              v-for="topic in topics"
+              :key="topic.code"
+              :value="topic.code"
+            >
+              {{ topic.label }}
+            </option>
+          </select>
+          <small>RSS 没有分类时使用；已有分类优先。</small>
         </div>
         <div class="ui-field">
           <label for="source-schedule">采集周期</label
@@ -279,6 +315,23 @@ onMounted(load);
             class="ui-input"
             type="url"
           />
+        </div>
+        <div class="ui-field">
+          <label for="edit-source-topic">默认主题</label>
+          <select
+            id="edit-source-topic"
+            v-model="editForm.default_topic"
+            class="ui-select"
+          >
+            <option value="">不预设（按来源分类）</option>
+            <option
+              v-for="topic in topics"
+              :key="topic.code"
+              :value="topic.code"
+            >
+              {{ topic.label }}
+            </option>
+          </select>
         </div>
         <div class="ui-field">
           <label for="edit-source-schedule">采集周期</label>

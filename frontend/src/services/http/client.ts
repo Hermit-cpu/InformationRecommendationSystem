@@ -47,9 +47,12 @@ import type {
   ExperimentMetric,
   ExperimentRun,
   ExperimentRunInput,
+  FeatureModel,
   IngestBatch,
   QualityReport,
   RuntimeConfig,
+  TranslationConfig,
+  TranslationConfigInput,
 } from "../../contracts/admin";
 import { ReaderServiceError } from "../types";
 import type { ReaderServices } from "../types";
@@ -318,6 +321,25 @@ export function createHttpServices(
       return;
     }
     await new Promise<void>((resolve) => setTimeout(resolve, pollIntervalMs));
+  }
+
+  async function waitForRun(initial: AIRun): Promise<AIRun> {
+    const terminal = new Set(["succeeded", "failed", "cancelled", "uncertain"]);
+    let current = initial;
+    for (let attempt = 0; attempt < maxPollAttempts; attempt += 1) {
+      if (terminal.has(current.state)) return current;
+      await pause();
+      current = await request<AIRun>(`/me/ai-runs/${current.run_id}`);
+    }
+    throw new ReaderServiceError({
+      type: "about:blank",
+      title: "AI response timeout",
+      status: 503,
+      code: "AI_RUN_TIMEOUT",
+      detail: "AI 任务在轮询时限内未完成，未自动重发。",
+      request_id: `run-${initial.run_id}`,
+      retryable: true,
+    });
   }
 
   return {
@@ -594,17 +616,23 @@ export function createHttpServices(
           }),
         }),
       async getArticleRun(articleId, articleVersionId) {
-        const result = await request<AIRun[] | AIRun | null>(
-          queryPath("/me/ai-runs", {
-            article_id: articleId,
-            article_version_id: articleVersionId,
-            limit: 1,
-          }),
-        );
-        return Array.isArray(result) ? (result[0] ?? null) : result;
+        try {
+          const result = await request<AIRun[] | AIRun | null>(
+            queryPath("/me/ai-runs", {
+              article_id: articleId,
+              article_version_id: articleVersionId,
+            }),
+          );
+          return Array.isArray(result) ? (result[0] ?? null) : result;
+        } catch (cause) {
+          if (cause instanceof ReaderServiceError && cause.status === 404) {
+            return null;
+          }
+          throw cause;
+        }
       },
-      generateExplanation: (articleId, articleVersionId, mode) =>
-        request<AIRun>("/me/ai-runs", {
+      async generateExplanation(articleId, articleVersionId, mode) {
+        const created = await request<AIRun>("/me/ai-runs", {
           method: "POST",
           headers: { "idempotency-key": crypto.randomUUID() },
           body: JSON.stringify({
@@ -615,7 +643,9 @@ export function createHttpServices(
             input_strategy: "prefer_body_allow_summary",
             output_language: "zh-CN",
           }),
-        }),
+        });
+        return waitForRun(created);
+      },
       createConversation: (rootRunId) =>
         request<Conversation>("/me/article-conversations", {
           method: "POST",
@@ -623,17 +653,24 @@ export function createHttpServices(
           body: JSON.stringify({ root_run_id: rootRunId }),
         }),
       async getConversationForRun(runId) {
-        const result = await request<Conversation[] | Conversation | null>(
-          queryPath("/me/article-conversations", { root_run_id: runId }),
-        );
-        return Array.isArray(result) ? (result[0] ?? null) : result;
+        try {
+          const result = await request<Conversation[] | Conversation | null>(
+            queryPath("/me/article-conversations", { root_run_id: runId }),
+          );
+          return Array.isArray(result) ? (result[0] ?? null) : result;
+        } catch (cause) {
+          if (cause instanceof ReaderServiceError && cause.status === 404) {
+            return null;
+          }
+          throw cause;
+        }
       },
       listTurns: (conversationId) =>
         request<ConversationTurn[]>(
           `/me/article-conversations/${conversationId}/turns`,
         ),
-      ask: (conversationId, question, currentEtag) =>
-        request<ConversationTurn>(
+      async ask(conversationId, question, currentEtag) {
+        const turn = await request<ConversationTurn>(
           `/me/article-conversations/${conversationId}/turns`,
           {
             method: "POST",
@@ -643,7 +680,15 @@ export function createHttpServices(
             },
             body: JSON.stringify({ question }),
           },
-        ),
+        );
+        if (turn.run) await waitForRun(turn.run);
+        return turn;
+      },
+      async cancelRun(runId) {
+        await request<void>(`/me/ai-runs/${runId}/cancellations`, {
+          method: "POST",
+        });
+      },
     },
     admin: {
       overview: () => request<AdminOverview>("/admin/overview"),
@@ -693,6 +738,15 @@ export function createHttpServices(
           body: JSON.stringify({ algorithm, parameters }),
         }),
       runtimeConfig: () => request<RuntimeConfig>("/admin/runtime-config"),
+      featureModels: () => request<FeatureModel[]>("/admin/feature-models"),
+      createFeatureModel: (maxFeatures, activate) =>
+        request<FeatureModel>("/admin/feature-models", {
+          method: "POST",
+          body: JSON.stringify({
+            max_features: maxFeatures,
+            activate,
+          }),
+        }),
       updateRuntimeConfig: (patch, currentEtag) =>
         request<RuntimeConfig>("/admin/runtime-config", {
           method: "PATCH",
@@ -765,13 +819,13 @@ export function createHttpServices(
           headers: { "if-match": currentEtag },
           body: JSON.stringify(patch),
         }),
-      resetPassword: (accountId) =>
+      resetPassword: (accountId, newPassword) =>
         request<{ message: string }>(
           `/admin/users/${accountId}/password-resets`,
           {
             method: "POST",
             headers: { "idempotency-key": crypto.randomUUID() },
-            body: JSON.stringify({}),
+            body: JSON.stringify({ new_password: newPassword }),
           },
         ),
       cleanupPreview: (scope) =>
@@ -780,6 +834,19 @@ export function createHttpServices(
           body: JSON.stringify({ scope }),
         }),
       auditEvents: () => request<AuditEvent[]>("/admin/audit-events"),
+      translationConfig: () =>
+        request<TranslationConfig>("/admin/translation-config"),
+      updateTranslationConfig: (
+        input: TranslationConfigInput,
+        currentEtag: string | null,
+      ) =>
+        request<TranslationConfig>("/admin/translation-config", {
+          method: "PUT",
+          headers: currentEtag
+            ? { "if-match": currentEtag }
+            : { "if-none-match": "*" },
+          body: JSON.stringify(input),
+        }),
     },
   };
 }

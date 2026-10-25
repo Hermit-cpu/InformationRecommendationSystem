@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session as DbSession
 
+from ..config import get_settings
 from ..core.security import sha256_hex
 from ..core.topics import map_category
 from ..models.catalog import (
@@ -24,8 +25,8 @@ from ..db import SessionLocal
 from .normalize import (
     NORMALIZER_VERSION,
     metadata_hash,
-    normalize_url,
     strip_html,
+    truncate,
     url_hash,
 )
 from .parse import PARSER_VERSION, ParsedEntry, parse_feed
@@ -40,11 +41,23 @@ PRIMARY_OUTCOMES = (
 )
 
 
-def _summary_blocks(summary_html: str | None) -> list[dict]:
-    text = strip_html(summary_html).strip()
+def _summary_blocks(summary_text: str | None) -> list[dict]:
+    text = (summary_text or "").strip()
     if not text:
         return []
     return [{"block_id": "p1", "kind": "paragraph", "text": text, "media_id": None}]
+
+
+def _rights(source: Source) -> str:
+    return str((source.policy or {}).get("rights", "unverified"))
+
+
+def _summary_allowed(rights: str) -> bool:
+    return rights in ("summary_allowed", "full_text_allowed")
+
+
+def _media_allowed(rights: str) -> bool:
+    return rights in ("summary_allowed", "full_text_allowed")
 
 
 def _process_entry(
@@ -64,6 +77,18 @@ def _process_entry(
                 outcome="rejected",
                 reason_code="MISSING_TITLE",
                 quality_flags={"reason_code": "MISSING_TITLE", **flags},
+            )
+        )
+        return "rejected", flags
+    if flags.get("url") == "invalid":
+        db.add(
+            IngestItem(
+                batch_id=batch.id,
+                ordinal=ordinal,
+                external_key=entry.external_key or None,
+                outcome="rejected",
+                reason_code="INVALID_URL",
+                quality_flags={"reason_code": "INVALID_URL", **flags},
             )
         )
         return "rejected", flags
@@ -92,11 +117,23 @@ def _process_entry(
         )
         return "rejected", flags
 
-    summary_text = strip_html(entry.summary_html).strip() or None
+    rights = _rights(source)
+    summary_allowed = _summary_allowed(rights)
+    media_allowed = _media_allowed(rights)
+    settings = get_settings()
+    summary_text = (
+        strip_html(entry.summary_html).strip() or None
+        if summary_allowed
+        else None
+    )
+    if summary_text and len(summary_text) > settings.summary_max_chars:
+        summary_text = truncate(summary_text, settings.summary_max_chars)
+    elif not summary_allowed and entry.summary_html:
+        flags["summary"] = "policy_blocked"
     normalized = entry.normalized_url
     digest = url_hash(normalized)
-    category_code = map_category(entry.category)
-    if entry.category and category_code is None:
+    category_code = map_category(entry.category) or source.default_topic
+    if entry.category and map_category(entry.category) is None:
         flags["category_unmapped"] = entry.category
 
     m_hash = metadata_hash(
@@ -120,21 +157,25 @@ def _process_entry(
     ).scalar_one_or_none()
 
     def _attach_content(version: ArticleVersion, *, created: bool) -> None:
-        blocks = _summary_blocks(entry.summary_html)
-        if blocks or created:
-            content = ContentVersion(
-                article_version_id=version.id,
-                kind="summary",
-                blocks=blocks,
-                content_hash=sha256_hex(
-                    (summary_text or "") + "|" + NORMALIZER_VERSION
-                ),
-                policy_snapshot={
-                    "store_summary": True,
-                    "fetch_full_text": False,
-                },
-            )
-            db.add(content)
+        if summary_allowed:
+            blocks = _summary_blocks(summary_text)
+            if blocks or created:
+                content = ContentVersion(
+                    article_version_id=version.id,
+                    kind="summary",
+                    blocks=blocks,
+                    content_hash=sha256_hex(
+                        (summary_text or "") + "|" + NORMALIZER_VERSION
+                    ),
+                    display_allowed=True,
+                    model_processing_allowed=True,
+                    policy_snapshot={
+                        "rights": rights,
+                        "store_summary": True,
+                        "fetch_full_text": rights == "full_text_allowed",
+                    },
+                )
+                db.add(content)
         position = 0
         for media in entry.media:
             db.add(
@@ -143,19 +184,32 @@ def _process_entry(
                     kind=media.kind,
                     original_url=media.url,
                     alt_text=media.alt_text or "",
-                    display_allowed=True,
+                    display_allowed=media_allowed,
                     position=position,
                 )
             )
             position += 1
-
-    origin_added = False
 
     if origin is not None:
         # 同一来源的同一外部标识：按元数据变化决定是否新版本
         article = db.get(Article, origin.article_id)
         version = db.get(ArticleVersion, article.current_version_id)
         origin.last_seen_at = func.now()
+        if origin.normalized_url != normalized:
+            origin.original_url = entry.url
+            origin.normalized_url = normalized
+            if url_key is None:
+                db.add(
+                    ArticleUrlKey(
+                        url_hash=digest,
+                        normalized_url=normalized,
+                        article_id=article.id,
+                        normalizer_version=NORMALIZER_VERSION,
+                    )
+                )
+                db.flush()
+            elif url_key.article_id != article.id:
+                flags["url_key_conflict"] = normalized
         if version is not None and version.metadata_hash == m_hash:
             db.add(
                 IngestItem(
@@ -325,12 +379,15 @@ def run_ingest_job(db: DbSession, job: Job) -> dict:
         select(IngestBatch).where(IngestBatch.job_id == job.id)
     ).scalar_one_or_none()
     if existing_batch is not None:
-        # 重试复用同一批次行（job_id 唯一），重置本次尝试的状态
+        # 重试复用同一批次行（job_id 唯一）。先清空上次尝试的条目，
+        # 否则同一 (batch_id, ordinal) 的再次插入会触发唯一约束。
         batch = existing_batch
+        db.execute(delete(IngestItem).where(IngestItem.batch_id == batch.id))
         batch.started_at = func.now()
         batch.finished_at = None
         batch.result_outcome = None
         batch.counts = {}
+        batch.source_revision = source.revision
     else:
         batch = IngestBatch(
             source_id=source.id,
@@ -406,6 +463,8 @@ def run_ingest_job(db: DbSession, job: Job) -> dict:
     source.last_ingest_outcome = batch.result_outcome
     db.commit()
 
+    _enqueue_translations(db, batch, source)
+    _enqueue_fulltext(db, batch, source)
     if counts["created"] or counts["updated"]:
         _enqueue_world_refresh(db)
 
@@ -417,6 +476,63 @@ def run_ingest_job(db: DbSession, job: Job) -> dict:
             "counts": batch.counts,
         },
     }
+
+
+def _enqueue_translations(
+    db: DbSession, batch: IngestBatch, source: Source
+) -> None:
+    from ..translate.service import configured
+
+    if not configured(db):
+        return
+    if not bool((source.policy or {}).get("translation", False)):
+        return
+    version_ids = db.execute(
+        select(IngestItem.article_version_id)
+        .where(
+            IngestItem.batch_id == batch.id,
+            IngestItem.outcome.in_(("created", "updated")),
+            IngestItem.article_version_id.is_not(None),
+        )
+        .limit(30)
+    ).scalars().all()
+    if not version_ids:
+        return
+    for version_id in version_ids:
+        db.add(
+            Job(
+                kind="translate_version",
+                access_scope="system",
+                payload={"version_id": str(version_id)},
+            )
+        )
+    db.commit()
+
+
+def _enqueue_fulltext(
+    db: DbSession, batch: IngestBatch, source: Source
+) -> None:
+    if _rights(source) != "full_text_allowed":
+        return
+    version_ids = db.execute(
+        select(IngestItem.article_version_id)
+        .where(
+            IngestItem.batch_id == batch.id,
+            IngestItem.outcome.in_(("created", "updated")),
+            IngestItem.article_version_id.is_not(None),
+        )
+        .limit(30)
+    ).scalars().all()
+    for version_id in version_ids:
+        db.add(
+            Job(
+                kind="article_fulltext",
+                access_scope="system",
+                payload={"version_id": str(version_id)},
+            )
+        )
+    if version_ids:
+        db.commit()
 
 
 def _enqueue_world_refresh(db: DbSession) -> None:

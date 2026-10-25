@@ -236,6 +236,170 @@ def test_withdrawn_article_hidden_from_public_list(admin_client, reader_client, 
     assert row["reason"] == "测试撤下"
 
 
+def test_withdrawn_detail_closes_content_and_media(
+    admin_client, reader_client, client, monkeypatch
+):
+    feed_url = unique_feed_url(FEED_A_URL)
+    source_id = create_source(admin_client, "Example A Wire", feed_url)
+    _patch_feed(monkeypatch, feed_url, "feed-a.xml")
+    ingest(admin_client, source_id, "ingest-a-1")
+
+    article = next(
+        item
+        for item in reader_client.get("/api/v1/articles").json()["items"]
+        if item["cover"] is not None
+    )
+    article_id = article["article_id"]
+    media_id = article["cover"]["media_id"]
+    # 本人收藏后，撤下仍可看到最小元数据，但正文与图片关闭
+    favorite = reader_client.put(
+        f"/api/v1/me/articles/{article_id}/favorite",
+        headers=write_headers(reader_client),
+    )
+    assert favorite.status_code == 200
+
+    admin_article = next(
+        row
+        for row in admin_client.get("/api/v1/admin/articles").json()
+        if row["article"]["article_id"] == article_id
+    )
+    withdrawn = admin_client.patch(
+        f"/api/v1/admin/articles/{article_id}/display-state",
+        json={"display_state": "withdrawn", "reason": "测试撤下"},
+        headers={**write_headers(admin_client), "if-match": admin_article["etag"]},
+    )
+    assert withdrawn.status_code == 200
+
+    detail = reader_client.get(f"/api/v1/articles/{article_id}")
+    assert detail.status_code == 200
+    body = detail.json()
+    assert body["availability"] == "withdrawn"
+    assert body["content_versions"] == []
+    assert body["cover"] is None
+    assert body["withdrawn_reason"] == "测试撤下"
+
+    media = reader_client.get(
+        f"/api/v1/media/{media_id}", follow_redirects=False
+    )
+    assert media.status_code == 404
+
+    # 无收藏/笔记/历史的读者不能凭链接读取撤下内容
+    from .conftest import bootstrap_account, login
+
+    bootstrap_account("unrelated-reader", "reader-password-1")
+    login(client, "unrelated-reader", "reader-password-1")
+    assert client.get(f"/api/v1/articles/{article_id}").status_code == 404
+
+
+def test_ingest_retry_same_job_is_safe(admin_client, monkeypatch):
+    from sqlalchemy import func, select
+
+    from app.db import SessionLocal
+    from app.ingest.service import run_ingest_job
+    from app.models.ingest import IngestBatch, IngestItem
+    from app.models.jobs import Job
+
+    feed_url = unique_feed_url(FEED_A_URL)
+    source_id = create_source(admin_client, "Example A Wire", feed_url)
+    _patch_feed(monkeypatch, feed_url, "feed-a.xml")
+    ingest(admin_client, source_id, "ingest-a-1")
+
+    session = SessionLocal()
+    try:
+        job = session.execute(
+            select(Job)
+            .where(Job.kind == "source_ingest")
+            .order_by(Job.created_at.desc())
+        ).scalars().first()
+        result = run_ingest_job(session, job)
+        assert result["state"] == "succeeded"
+        batch = session.execute(
+            select(IngestBatch).where(IngestBatch.job_id == job.id)
+        ).scalar_one()
+        item_count = session.scalar(
+            select(func.count(IngestItem.id)).where(
+                IngestItem.batch_id == batch.id
+            )
+        )
+        assert item_count == int(batch.counts.get("parsed", 0))
+        assert item_count == 4
+    finally:
+        session.rollback()
+        session.close()
+
+
+def test_metadata_only_source_hides_summary_and_media(
+    admin_client, reader_client, monkeypatch
+):
+    feed_url = unique_feed_url(FEED_A_URL)
+    source = admin_client.post(
+        "/api/v1/admin/sources",
+        json={
+            "name": "Metadata Only",
+            "feed_url": feed_url,
+            "schedule": "",
+            "rights_policy": "metadata_only",
+        },
+        headers=write_headers(admin_client),
+    ).json()
+    _patch_feed(monkeypatch, feed_url, "feed-a.xml")
+    ingest(admin_client, source["id"], "metadata-only")
+
+    items = reader_client.get("/api/v1/articles").json()["items"]
+    assert items
+    assert all(item["summary"] is None for item in items)
+    assert all(item["cover"] is None for item in items)
+    detail = reader_client.get(f"/api/v1/articles/{items[0]['article_id']}").json()
+    assert detail["content_versions"] == []
+    assert detail["cover"] is None
+
+
+def test_invalid_article_scheme_is_rejected(admin_client, monkeypatch):
+    raw = (
+        '<?xml version="1.0"?><rss version="2.0"><channel><title>Unsafe</title>'
+        "<item><title>Unsafe link</title><guid>unsafe-1</guid>"
+        "<link>javascript:alert(1)</link><description>bad</description></item>"
+        "</channel></rss>"
+    ).encode()
+    feed_url = unique_feed_url("https://unsafe.test/rss")
+    source_id = create_source(admin_client, "Unsafe", feed_url)
+
+    def fake_fetch(target: str) -> bytes:
+        assert target == feed_url
+        return raw
+
+    monkeypatch.setattr("app.ingest.fetch.fetch_feed", fake_fetch)
+    ingest(admin_client, source_id, "unsafe-ingest")
+    counts = batch_counts(admin_client)
+    assert counts["rejected"] == 1
+    assert counts["created"] == 0
+
+
+def test_source_url_allows_query_string(admin_client):
+    response = admin_client.post(
+        "/api/v1/admin/sources",
+        json={
+            "name": "Query Feed",
+            "feed_url": "https://query.test/rss?section=ai",
+            "schedule": "",
+            "rights_policy": "summary_allowed",
+        },
+        headers=write_headers(admin_client),
+    )
+    assert response.status_code == 201, response.text
+
+
+def test_feed_fetch_rejects_private_network_target():
+    from app.ingest.fetch import fetch_feed
+
+    try:
+        fetch_feed("http://127.0.0.1:5433/rss")
+    except RuntimeError as exc:
+        assert "forbidden_network_target" in str(exc)
+    else:
+        raise AssertionError("私网目标不应被允许抓取")
+
+
 def test_reader_cannot_admin(reader_client):
     response = reader_client.get("/api/v1/admin/sources")
     assert response.status_code == 403

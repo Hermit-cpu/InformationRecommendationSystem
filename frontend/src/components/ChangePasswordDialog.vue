@@ -4,6 +4,7 @@ import { useRouter } from "vue-router";
 import { ShieldCheck } from "@lucide/vue";
 import { useAuthStore } from "../stores/auth";
 import { ReaderServiceError } from "../services/types";
+import { isMockData } from "../services/data-mode";
 import AppDialog from "./AppDialog.vue";
 
 const props = defineProps<{ open: boolean; forced: boolean }>();
@@ -66,10 +67,14 @@ async function submit() {
     <div class="password-dialog__intro">
       <ShieldCheck :size="18" aria-hidden="true" />
       <p v-if="forced">
-        当前账号使用临时密码。为保护模拟会话，请先设置新密码；完成后需要重新登录。
+        当前账号使用临时密码。为保护会话，请先设置新密码；完成后需要重新登录。
       </p>
       <p v-else>
-        修改后会撤销当前会话，需要重新登录。模拟模式不会保存真实密码。
+        修改后会撤销当前会话，需要重新登录。{{
+          isMockData
+            ? "模拟模式不会保存真实密码。"
+            : "新密码会由服务端安全散列保存。"
+        }}
       </p>
     </div>
 
@@ -94,7 +99,11 @@ async function submit() {
           type="password"
           autocomplete="new-password"
         />
-        <small>至少 8 个字符；只保存在当前模拟服务内存中。</small>
+        <small>{{
+          isMockData
+            ? "至少 8 个字符；只保存在当前模拟服务内存中。"
+            : "至少 8 个字符。"
+        }}</small>
       </div>
       <div class="ui-field">
         <label for="change-confirm-password">再次输入新密码</label>

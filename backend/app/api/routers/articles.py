@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
+from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import RedirectResponse
@@ -13,12 +14,22 @@ from sqlalchemy.orm import Session as DbSession
 
 from ...core.topics import topic_catalog
 from ...db import get_db
-from ...models.catalog import Article, ArticleMedia, ArticleOrigin, ArticleVersion, Source
-from ...models.personal import UserArticleState
+from ...models.catalog import (
+    Article,
+    ArticleMedia,
+    ArticleOrigin,
+    ArticleVersion,
+    ContentVersion,
+    Source,
+)
+from ...models.personal import Favorite, Note, UserArticleState
+from ...reco.features import active_feature_model, feature_model_from_row
+from ...reco.text import article_text, cosine, vectorize
 from ..cursors import decode_cursor, encode_cursor
 from ..deps import current_user, session_context, write_guard
 from ..problems import ProblemError
 from ..serializers import (
+    DEFAULT_VIEWER_STATE,
     load_current_versions,
     load_media_by_version,
     load_origins_by_article,
@@ -151,10 +162,20 @@ def list_articles(
     if kind_condition is not None:
         conditions.append(kind_condition)
 
+    filter_context = {
+        "sort": sort,
+        "q": q or "",
+        "topic": topic or "",
+        "source_id": str(source_id) if source_id else "",
+        "content_kind": content_kind or "",
+    }
     cursor_payload: dict = {}
     if cursor:
         cursor_payload = decode_cursor(cursor)
-        if cursor_payload.get("sort") != sort or cursor_payload.get("q") != (q or ""):
+        if any(
+            cursor_payload.get(key) != value
+            for key, value in filter_context.items()
+        ):
             raise ProblemError(
                 400,
                 "CURSOR_EXPIRED",
@@ -212,8 +233,7 @@ def list_articles(
             last_article, last_version, last_time = rows[-1]
             next_cursor = encode_cursor(
                 {
-                    "sort": sort,
-                    "q": q or "",
+                    **filter_context,
                     "last_time": last_time.isoformat(),
                     "last_id": str(last_article.id),
                 }
@@ -268,13 +288,37 @@ def list_articles(
         last_article, _, last_rank = rows[-1]
         next_cursor = encode_cursor(
             {
-                "sort": sort,
-                "q": q or "",
+                **filter_context,
                 "last_rank": float(last_rank),
                 "last_id": str(last_article.id),
             }
         )
     return {"items": items, "next_cursor": next_cursor, "has_more": has_more}
+
+
+def _has_personal_relation(
+    db: DbSession, user_id: uuid.UUID, article_id: uuid.UUID
+) -> bool:
+    """撤下文章只对本人收藏、笔记或历史保留最小元数据。"""
+    if db.scalar(
+        select(Favorite.id).where(
+            Favorite.user_id == user_id, Favorite.article_id == article_id
+        )
+    ) is not None:
+        return True
+    if db.scalar(
+        select(Note.id).where(
+            Note.user_id == user_id, Note.article_id == article_id
+        )
+    ) is not None:
+        return True
+    return db.scalar(
+        select(UserArticleState.article_id).where(
+            UserArticleState.user_id == user_id,
+            UserArticleState.article_id == article_id,
+            UserArticleState.last_opened_at.is_not(None),
+        )
+    ) is not None
 
 
 @router.get("/articles/{article_id}")
@@ -287,6 +331,10 @@ def article_detail(
     article = db.get(Article, article_id)
     if article is None:
         raise ProblemError(404, "ARTICLE_NOT_FOUND", "文章不存在。")
+    if article.display_status != "active" and not _has_personal_relation(
+        db, user.id, article.id
+    ):
+        raise ProblemError(404, "ARTICLE_NOT_FOUND", "文章不存在。")
     if version_id is not None:
         version = db.get(ArticleVersion, version_id)
         if version is None or version.article_id != article.id:
@@ -297,7 +345,8 @@ def article_detail(
         version = db.get(ArticleVersion, article.current_version_id)
     viewer_states = load_viewer_states(db, user.id, [article.id])
     origins = load_origins_by_article(db, [article.id])
-    media = load_media_by_version(db, [version.id])
+    active = article.display_status == "active"
+    media = load_media_by_version(db, [version.id]) if active else {}
     return serialize_detail(
         db,
         article,
@@ -308,7 +357,50 @@ def article_detail(
             article.id,
             {"is_read": False, "is_favorited": False, "is_disliked": False, "has_note": False},
         ),
+        include_content=active,
     )
+
+
+@router.get("/articles/{article_id}/content-versions/{content_id}")
+def article_content_version(
+    article_id: uuid.UUID,
+    content_id: uuid.UUID,
+    user=Depends(current_user),
+    db: DbSession = Depends(get_db),
+):
+    article = db.get(Article, article_id)
+    if article is None:
+        raise ProblemError(404, "ARTICLE_NOT_FOUND", "文章不存在。")
+    if article.display_status != "active" and not _has_personal_relation(
+        db, user.id, article.id
+    ):
+        raise ProblemError(404, "ARTICLE_NOT_FOUND", "文章不存在。")
+    content = db.get(ContentVersion, content_id)
+    if content is None:
+        raise ProblemError(404, "CONTENT_NOT_FOUND", "正文不存在。")
+    version = db.get(ArticleVersion, content.article_version_id)
+    if version is None or version.article_id != article.id:
+        raise ProblemError(404, "CONTENT_NOT_FOUND", "正文不存在。")
+    if article.display_status != "active" or not content.display_allowed:
+        raise ProblemError(404, "CONTENT_UNAVAILABLE", "正文不可用。")
+    if content.availability != "available":
+        raise ProblemError(404, "CONTENT_UNAVAILABLE", "正文不可用。")
+    if (
+        content.retention_until is not None
+        and content.retention_until <= datetime.now(UTC)
+    ):
+        raise ProblemError(410, "CONTENT_EXPIRED", "正文已过期。")
+    return {
+        "id": str(content.id),
+        "article_id": str(article.id),
+        "article_version_id": str(version.id),
+        "scope": content.kind,
+        "availability": content.availability,
+        "blocks": content.blocks or [],
+        "retention_until": content.retention_until.isoformat()
+        if content.retention_until
+        else None,
+    }
 
 
 @router.get("/articles/{article_id}/similar")
@@ -320,8 +412,60 @@ def similar_articles(
     article = db.get(Article, article_id)
     if article is None:
         raise ProblemError(404, "ARTICLE_NOT_FOUND", "文章不存在。")
-    # 相似报道关系依赖阶段5的特征计算；阶段4诚实返回空列表。
-    return []
+    if article.display_status != "active" and not _has_personal_relation(
+        db, user.id, article.id
+    ):
+        raise ProblemError(404, "ARTICLE_NOT_FOUND", "文章不存在。")
+    feature_model = active_feature_model(db)
+    if feature_model is None or article.current_version_id is None:
+        return []
+    model = feature_model_from_row(feature_model)
+    target_version = db.get(ArticleVersion, article.current_version_id)
+    if target_version is None:
+        return []
+    target_vector = vectorize(
+        article_text(target_version.title, target_version.summary), model
+    )
+    if not target_vector:
+        return []
+    rows = db.execute(
+        select(Article, ArticleVersion)
+        .join(ArticleVersion, Article.current_version_id == ArticleVersion.id)
+        .where(
+            Article.display_status == "active",
+            Article.id != article.id,
+        )
+        .limit(2000)
+    ).all()
+    scored = []
+    for candidate, version in rows:
+        similarity = cosine(
+            target_vector,
+            vectorize(article_text(version.title, version.summary), model),
+        )
+        if similarity >= 0.05:
+            scored.append((similarity, candidate, version))
+    scored.sort(key=lambda item: (-item[0], str(item[1].id)))
+    scored = scored[:5]
+    if not scored:
+        return []
+    article_ids = [candidate.id for _, candidate, _ in scored]
+    viewer_states = load_viewer_states(db, user.id, article_ids)
+    origins = load_origins_by_article(db, article_ids)
+    media = load_media_by_version(db, [version.id for _, _, version in scored])
+    items = []
+    for similarity, candidate, version in scored:
+        card = serialize_card(
+            candidate,
+            version,
+            origins.get(candidate.id, []),
+            media.get(version.id, []),
+            viewer_states.get(candidate.id, dict(DEFAULT_VIEWER_STATE)),
+        )
+        card["similarity"] = round(similarity, 4)
+        card["similarity_basis"] = "tfidf_title_summary"
+        items.append(card)
+    return items
 
 
 @router.get("/media/{media_id}", response_class=RedirectResponse)
@@ -337,6 +481,16 @@ def media_redirect(
         or media.availability != "available"
         or not media.original_url
     ):
+        raise ProblemError(404, "MEDIA_UNAVAILABLE", "媒体不可用。")
+    version = db.get(ArticleVersion, media.article_version_id)
+    article = db.get(Article, version.article_id) if version else None
+    if article is None or article.display_status != "active":
+        raise ProblemError(404, "MEDIA_UNAVAILABLE", "媒体不可用。")
+    try:
+        parts = urlsplit(media.original_url)
+    except ValueError:
+        raise ProblemError(404, "MEDIA_UNAVAILABLE", "媒体不可用。") from None
+    if parts.scheme.lower() not in ("http", "https") or not parts.netloc:
         raise ProblemError(404, "MEDIA_UNAVAILABLE", "媒体不可用。")
     # 阶段4未缓存远程图片：按来源许可重定向到原始地址，由浏览器直连加载。
     return RedirectResponse(media.original_url, status_code=302)

@@ -4,12 +4,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from time import struct_time
+from urllib.parse import urljoin
 
 import feedparser
-from time import struct_time
 
 from ..config import get_settings
-from .normalize import normalize_url, strip_html, truncate
+from .normalize import safe_web_url, strip_html
 
 PARSER_VERSION = "feedparser-6"
 
@@ -55,10 +56,16 @@ def _struct_to_utc(parsed: struct_time | None) -> datetime | None:
         return None
 
 
-def _extract_media(entry) -> list[ParsedMedia]:
+def _media_url(raw: str, base_url: str) -> str | None:
+    if not raw:
+        return None
+    return safe_web_url(urljoin(base_url, raw))
+
+
+def _extract_media(entry, base_url: str) -> list[ParsedMedia]:
     media: list[ParsedMedia] = []
     for enclosure in getattr(entry, "enclosures", []) or []:
-        href = enclosure.get("href") or ""
+        href = _media_url(enclosure.get("href") or "", base_url)
         mime = (enclosure.get("type") or "").lower()
         if not href:
             continue
@@ -67,13 +74,13 @@ def _extract_media(entry) -> list[ParsedMedia]:
         elif mime.startswith("video/"):
             media.append(ParsedMedia(kind="video_link", url=href, mime_type=mime))
     for thumbnail in getattr(entry, "media_thumbnail", []) or []:
-        url = thumbnail.get("url") or ""
+        url = _media_url(thumbnail.get("url") or "", base_url)
         if url and not any(item.url == url for item in media):
             media.append(
                 ParsedMedia(kind="cover", url=url, mime_type="image/*")
             )
     for content in getattr(entry, "media_content", []) or []:
-        url = content.get("url") or ""
+        url = _media_url(content.get("url") or "", base_url)
         mime = (content.get("type") or "").lower()
         if not url:
             continue
@@ -90,8 +97,10 @@ def parse_feed(raw: bytes, base_url: str = "") -> ParsedFeed:
         raise ValueError(f"feed_parse_failed: {parsed.bozo_exception}")
     settings = get_settings()
     entries: list[ParsedEntry] = []
-    for entry in parsed.entries:
-        link = entry.get("link") or ""
+    for entry in parsed.entries[: settings.ingest_max_entries]:
+        raw_link = entry.get("link") or ""
+        link = urljoin(base_url, raw_link) if raw_link else ""
+        normalized_url = safe_web_url(link) if link else None
         title_html = entry.get("title") or ""
         title = strip_html(title_html).strip()
         guid = (entry.get("id") or "").strip()
@@ -119,6 +128,8 @@ def parse_feed(raw: bytes, base_url: str = "") -> ParsedFeed:
                 break
 
         flags: dict = {}
+        if raw_link and not normalized_url:
+            flags["url"] = "invalid"
         if date_quality != "valid":
             flags["date"] = date_quality
         if not summary_html:
@@ -128,19 +139,19 @@ def parse_feed(raw: bytes, base_url: str = "") -> ParsedFeed:
         if not author:
             flags["author"] = "missing"
 
-        external_key = guid or (normalize_url(link) if link else "")
+        external_key = guid or (normalized_url or "")
         entries.append(
             ParsedEntry(
                 external_key=external_key,
                 title=title,
-                url=link,
-                normalized_url=normalize_url(link) if link else "",
+                url=link if normalized_url else "",
+                normalized_url=normalized_url or "",
                 summary_html=summary_html,
                 author=author,
                 published_at=published,
                 date_quality=date_quality,
                 category=category,
-                media=_extract_media(entry)[:3],
+                media=_extract_media(entry, base_url)[:3],
                 quality_flags=flags,
             )
         )

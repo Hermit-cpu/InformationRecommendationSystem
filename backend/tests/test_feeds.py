@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 
-from .conftest import write_headers
+from .conftest import bootstrap_account, login, write_headers
 from .test_ingest import FEED_A_URL, FEED_B_URL, create_source, drain_worker, ingest, unique_feed_url
 
 
@@ -234,3 +234,73 @@ def test_snapshot_idempotency_key_reuse(reader_client, admin_client, monkeypatch
         headers=write_headers(reader_client, "dup-key-1"),
     ).json()
     assert first["job_id"] == second["job_id"], "同键同请求应复用原任务"
+
+
+def _bulk_feed(count: int = 25) -> bytes:
+    items = []
+    for index in range(count):
+        items.append(
+            "<item>"
+            f"<title>Bulk review {index:02d}</title>"
+            f"<link>https://bulk.test/a/{index}</link>"
+            f"<guid>bulk-{index}</guid>"
+            "<pubDate>Mon, 20 Oct 2026 10:00:00 GMT</pubDate>"
+            f"<description>Summary {index}</description>"
+            "</item>"
+        )
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<rss version="2.0"><channel><title>Bulk</title>'
+        + "".join(items)
+        + "</channel></rss>"
+    ).encode()
+
+
+def seed_bulk(admin_client, monkeypatch, count: int = 25) -> None:
+    url = unique_feed_url("https://bulk.test/rss")
+    source_id = create_source(admin_client, "Bulk", url)
+    raw = _bulk_feed(count)
+
+    def fake_fetch(target: str) -> bytes:
+        if target == url:
+            return raw
+        raise RuntimeError(f"unexpected fetch: {target}")
+
+    monkeypatch.setattr("app.ingest.fetch.fetch_feed", fake_fetch)
+    ingest(admin_client, source_id, "bulk-ingest")
+
+
+def test_snapshot_pagination_does_not_skip_boundary(
+    reader_client, admin_client, monkeypatch
+):
+    seed_bulk(admin_client, monkeypatch, 25)
+    first = reader_client.get("/api/v1/feeds/world").json()
+    assert len(first["items"]) == 20
+    assert first["has_more"] is True
+    second = reader_client.get(
+        "/api/v1/feeds/world", params={"cursor": first["next_cursor"]}
+    ).json()
+    ranks = [item["rank"] for item in second["items"]]
+    assert ranks[:1] == [21], "下一页必须从第 21 条开始，不能跳过边界条目"
+    assert ranks == [21, 22, 23, 24, 25]
+
+
+def test_world_cursor_rejects_personal_snapshot(
+    reader_client, client, admin_client, monkeypatch
+):
+    seed_bulk(admin_client, monkeypatch, 25)
+    reader_client.post(
+        "/api/v1/me/recommendation-snapshots",
+        json={},
+        headers=write_headers(reader_client, "cursor-owner"),
+    )
+    drain_worker()
+    personal = reader_client.get("/api/v1/me/recommendation-snapshots/latest").json()
+    assert personal["has_more"] is True
+    cursor = personal["next_cursor"]
+
+    bootstrap_account("cursor-intruder", "intruder-password-1")
+    login(client, "cursor-intruder", "intruder-password-1")
+    response = client.get("/api/v1/feeds/world", params={"cursor": cursor})
+    assert response.status_code == 400
+    assert response.json()["code"] == "CURSOR_INVALID"

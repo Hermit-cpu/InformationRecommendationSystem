@@ -1,5 +1,6 @@
 import { flushPromises, mount } from "@vue/test-utils";
 import { beforeEach, expect, it, vi } from "vitest";
+import { createPinia } from "pinia";
 import { createMemoryHistory, createRouter } from "vue-router";
 import SiteHeader from "../src/components/SiteHeader.vue";
 
@@ -33,7 +34,9 @@ async function mountHeader(initialRoute: string) {
 
   const push = vi.spyOn(router, "push");
   const replace = vi.spyOn(router, "replace");
-  const wrapper = mount(SiteHeader, { global: { plugins: [router] } });
+  const wrapper = mount(SiteHeader, {
+    global: { plugins: [createPinia(), router] },
+  });
 
   return { push, replace, router, wrapper };
 }

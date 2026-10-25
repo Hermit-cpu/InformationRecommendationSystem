@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
-
 from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import select
@@ -11,6 +9,11 @@ from sqlalchemy.orm import Session as DbSession
 
 from ...config import get_settings
 from ...core.csrf import verify_csrf, verify_origin
+from ...core.login_throttle import (
+    clear_account_failures,
+    ensure_allowed,
+    record_failure,
+)
 from ...core.security import hash_password, verify_password
 from ...core.sessions import (
     clear_session_cookie,
@@ -18,6 +21,7 @@ from ...core.sessions import (
     load_session,
     revoke_session,
     revoke_user_sessions,
+    rotate_csrf,
     rotate_session,
     session_user,
     set_session_cookie,
@@ -75,8 +79,10 @@ def issue_csrf(request: Request, response: Response, db: DbSession = Depends(get
             response, token, settings.preauth_ttl_seconds
         )
         return {"csrf_token": csrf_token, "expires_in": settings.preauth_ttl_seconds}
+    csrf_token = rotate_csrf(session)
+    db.commit()
     return {
-        "csrf_token": session.csrf_token,
+        "csrf_token": csrf_token,
         "expires_in": settings.preauth_ttl_seconds,
     }
 
@@ -97,39 +103,23 @@ def login(
         )
 
     settings = get_settings()
-    now = datetime.now(UTC)
-    if session.failed_window_started_at is not None:
-        window_start = session.failed_window_started_at
-        if (
-            now - window_start
-            > timedelta(seconds=settings.login_rate_limit_window_seconds)
-        ):
-            session.failed_logins = 0
-            session.failed_window_started_at = None
-    if session.failed_logins >= settings.login_rate_limit_attempts:
-        raise ProblemError(
-            429,
-            "TOO_MANY_ATTEMPTS",
-            "尝试次数过多，请稍后再试。",
-            headers={"retry-after": str(settings.login_rate_limit_window_seconds)},
-        )
+    account_key = body.username.strip().lower()
+    client_ip = request.client.host if request.client else "unknown"
+    ensure_allowed(db, account=account_key, client_ip=client_ip)
 
     user = db.execute(
-        select(User).where(User.username_key == body.username.strip().lower())
+        select(User).where(User.username_key == account_key)
     ).scalar_one_or_none()
     ok = user is not None and verify_password(body.password, user.password_hash)
     if not ok:
-        session.failed_logins += 1
-        if session.failed_window_started_at is None:
-            session.failed_window_started_at = now
+        record_failure(db, account=account_key, client_ip=client_ip)
         db.commit()
         raise ProblemError(401, "INVALID_CREDENTIALS", "用户名或密码不正确。")
     if user.status != "active":
         db.commit()
         raise ProblemError(403, "ACCOUNT_DISABLED", "账号已停用，请联系管理员。")
 
-    session.failed_logins = 0
-    session.failed_window_started_at = None
+    clear_account_failures(db, account_key)
     session.user_id = user.id
     token, csrf_token = rotate_session(db, session)
     db.commit()

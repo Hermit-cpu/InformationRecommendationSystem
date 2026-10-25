@@ -28,6 +28,21 @@ def normalize_url(raw_url: str) -> str:
     return urlunsplit((scheme, host, path, urlencode(query_pairs), ""))
 
 
+def safe_web_url(raw_url: str | None) -> str | None:
+    """只接受 http/https 且带主机名的外部地址，拒绝脚本、数据和凭据。"""
+    if not raw_url:
+        return None
+    try:
+        parts = urlsplit(raw_url.strip())
+    except ValueError:
+        return None
+    if parts.scheme.lower() not in ("http", "https"):
+        return None
+    if not parts.netloc or parts.username or parts.password:
+        return None
+    return normalize_url(raw_url)
+
+
 def url_hash(normalized: str) -> str:
     return hashlib.sha256(normalized.encode("utf-8")).hexdigest()
 

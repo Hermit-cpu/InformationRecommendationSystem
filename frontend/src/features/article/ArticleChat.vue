@@ -32,6 +32,7 @@ import type {
   ModelConfig,
 } from "../../contracts/ai";
 import { services } from "../../services";
+import { isMockData } from "../../services/data-mode";
 import { ReaderServiceError } from "../../services/types";
 
 const props = defineProps<{ article: ArticleDetail; open: boolean }>();
@@ -177,8 +178,10 @@ async function generate(mode: "reuse_or_create" | "regenerate") {
     );
     run.value = result;
     notice.value = result.reused
-      ? "已读取此前保存的模拟解读，没有发起新生成。"
-      : "模拟解读已生成，内容为固定虚构示例。";
+      ? "已读取此前保存的解读，没有发起新生成。"
+      : isMockData
+        ? "模拟解读已生成，内容为固定虚构示例。"
+        : "解读已生成；结果来自你的个人模型配置。";
     if (result.availability === "available") {
       await loadConversation(result);
     } else {
@@ -206,6 +209,18 @@ async function refreshRun() {
     }
   } catch (cause) {
     error.value = messageOf(cause, "任务状态暂时无法读取。");
+  }
+}
+
+async function cancelCurrentRun() {
+  if (!run.value) return;
+  error.value = null;
+  try {
+    await services.ai.cancelRun(run.value.run_id);
+    notice.value = "已提交取消意图；已发送的模型请求可能仍完成或产生用量。";
+    await refreshRun();
+  } catch (cause) {
+    error.value = messageOf(cause, "取消任务失败。");
   }
 }
 
@@ -269,7 +284,11 @@ watch(
       <DialogContent class="assistant-drawer">
         <DialogTitle class="reader-sr-only">AI 阅读助手</DialogTitle>
         <DialogDescription class="reader-sr-only">
-          基于当前虚构文章材料的阅读解读、引用与追问。所有内容均为模拟。
+          {{
+            isMockData
+              ? "基于当前虚构文章材料的阅读解读、引用与追问。所有内容均为模拟。"
+              : "基于当前文章材料的阅读解读、引用与追问；结果由你的个人模型服务生成。"
+          }}
         </DialogDescription>
 
         <header class="assistant-head">
@@ -320,7 +339,7 @@ watch(
           </div>
           <div class="assistant-context__row">
             <span>模型配置</span>
-            <strong>{{ modelConfig ? "已配置 · 模拟" : "未配置" }}</strong>
+            <strong>{{ modelConfig ? "已配置" : "未配置" }}</strong>
           </div>
           <div v-if="demoScenarios.length" class="assistant-context__scenario">
             <label for="ai-demo-scenario">模拟任务状态</label>
@@ -388,7 +407,13 @@ watch(
                       :disabled="generating"
                       @click="generate('reuse_or_create')"
                     >
-                      {{ generating ? "正在生成…" : "生成模拟解读" }}
+                      {{
+                        generating
+                          ? "正在生成…"
+                          : isMockData
+                            ? "生成模拟解读"
+                            : "生成解读"
+                      }}
                     </button>
                   </div>
                 </template>
@@ -421,13 +446,26 @@ watch(
                     <p class="chat-lead">
                       {{ run.state === "queued" ? "任务排队中" : "正在生成" }}
                     </p>
-                    <p>不编造进度百分比；固定模拟任务不会自动推进。</p>
+                    <p>
+                      {{
+                        isMockData
+                          ? "不编造进度百分比；固定模拟任务不会自动推进。"
+                          : "任务由服务端执行；可刷新状态或申请取消。"
+                      }}
+                    </p>
                     <button
                       class="chat-action"
                       type="button"
                       @click="refreshRun"
                     >
                       刷新任务状态
+                    </button>
+                    <button
+                      class="chat-action"
+                      type="button"
+                      @click="cancelCurrentRun"
+                    >
+                      申请取消
                     </button>
                   </div>
 
@@ -538,7 +576,7 @@ watch(
 
                   <div v-if="confirmRegenerate" class="chat-confirm">
                     <p>
-                      重新生成会创建新的模拟结果，不覆盖旧对话；真实接入时可能新增用量。
+                      重新生成会创建新结果，不覆盖旧对话；可能新增模型用量。
                     </p>
                     <div>
                       <button type="button" @click="confirmRegenerate = false">
@@ -631,7 +669,7 @@ watch(
             </button>
           </div>
           <p class="composer-note">
-            基于当前模拟材料 · 可能产生用量 · 对话随根解读一起到期
+            基于当前文章材料 · 可能产生用量 · 对话随根解读一起到期
           </p>
         </form>
       </DialogContent>

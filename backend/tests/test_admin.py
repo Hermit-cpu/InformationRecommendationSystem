@@ -86,26 +86,31 @@ def test_password_reset_message_and_revocation(admin_client, client):
         for account in admin_client.get("/api/v1/admin/users").json()
         if account["username"] == "reset-target"
     )
+    new_password = throwaway_password("reset-new")
     reset = admin_client.post(
         f"/api/v1/admin/users/{target['id']}/password-resets",
-        json={},
+        json={"new_password": new_password},
         headers=write_headers(admin_client, "reset-key-1"),
     )
     assert reset.status_code == 200
     message = reset.json()["message"]
-    assert "新临时密码" in message
+    assert new_password not in message
+    assert "不回显" in message
     # 旧会话被撤销
     session_after = client.get("/api/v1/auth/session").json()
     assert session_after["authenticated"] is False
+    # 新临时密码可登录，且首次登录仍需改密
+    session = login(client, "reset-target", new_password)
+    assert session["must_change_password"] is True
 
     # 同一幂等键重复请求不再次重置
     replay = admin_client.post(
         f"/api/v1/admin/users/{target['id']}/password-resets",
-        json={},
+        json={"new_password": new_password},
         headers=write_headers(admin_client, "reset-key-1"),
     )
     assert replay.status_code == 200
-    assert "仅在首次响应" in replay.json()["message"]
+    assert "未再次修改" in replay.json()["message"]
 
 
 def test_audit_events_recorded(admin_client):
@@ -126,33 +131,12 @@ def test_audit_events_recorded(admin_client):
     assert actor == "test-admin"
 
 
-def test_ai_domain_is_honestly_unimplemented(reader_client):
+def test_ai_domain_lists_only_implemented_protocol(reader_client):
     protocols = reader_client.get("/api/v1/model-protocols").json()
-    assert protocols == [], "未实现的协议不得出现在清单中"
+    assert [item["id"] for item in protocols] == ["openai_chat_completions"]
 
     config = reader_client.get("/api/v1/me/model-config")
     assert config.status_code == 404
-
-    save = reader_client.put(
-        "/api/v1/me/model-config",
-        json={
-            "protocol": "openai_chat_completions",
-            "base_url": "https://example.invalid/v1",
-            "model_name": "test",
-            "acknowledge_possible_usage": True,
-        },
-        headers=write_headers(reader_client),
-    )
-    assert save.status_code == 501
-    assert save.json()["code"] == "AI_NOT_IMPLEMENTED"
-
-    run = reader_client.post(
-        "/api/v1/me/ai-runs",
-        json={},
-        headers=write_headers(reader_client, "ai-key-1"),
-    )
-    assert run.status_code == 409
-    assert run.json()["code"] == "MODEL_CONFIG_REQUIRED"
 
     runs = reader_client.get("/api/v1/me/ai-runs").json()
     assert runs == []
@@ -184,7 +168,18 @@ def test_runtime_and_algorithm_configs(admin_client):
 
     created = admin_client.post(
         "/api/v1/admin/algorithm-configs",
-        json={"algorithm": "hybrid", "parameters": {"note": "阶段5验证"}},
+        json={
+            "algorithm": "hybrid",
+            "parameters": {
+                "weights": {
+                    "relevance": 0.55,
+                    "popularity": 0.15,
+                    "freshness": 0.30,
+                    "similar_dislike": 0.20,
+                },
+                "exploration_ratio": 0.1,
+            },
+        },
         headers=write_headers(admin_client),
     ).json()
     switched = admin_client.patch(

@@ -30,11 +30,16 @@ onMounted(load);
   <section class="ui-page">
     <header class="ui-page-header">
       <div class="ui-page-header__copy">
-        <p class="ui-eyebrow">DATA QUALITY · SIMULATED</p>
+        <p class="ui-eyebrow">
+          {{ report?.simulated ? "DATA QUALITY · SIMULATED" : "DATA QUALITY" }}
+        </p>
         <h1>数据质量</h1>
         <p>
-          清洗前后计数、重复与缺失、主题和来源分布。统计未知时不能填
-          0，也不能把模拟样例显示为真实质量结论。
+          {{
+            report?.simulated
+              ? "清洗前后计数、重复与缺失、主题和来源分布。统计未知时不能填 0，也不能把模拟样例显示为真实质量结论。"
+              : "基于当前服务端文章的清洗、重复、缺失与主题分布统计。"
+          }}
         </p>
       </div>
       <button class="ui-button" type="button" @click="load">重新读取</button>
@@ -111,8 +116,11 @@ onMounted(load);
 
       <p class="quality-note">
         版本 {{ report.quality_version }} · 范围 {{ report.scope }} ·
-        {{ report.generated_at }}。这是固定模拟统计，不与真实批次、官方 MIND
-        数据或实验结果对应。
+        {{ report.generated_at }}。{{
+          report.simulated
+            ? "这是固定模拟统计，不与真实批次、官方 MIND 数据或实验结果对应。"
+            : "统计来自当前服务端数据库；不与官方 MIND 数据或实验结果混用。"
+        }}
       </p>
     </template>
   </section>

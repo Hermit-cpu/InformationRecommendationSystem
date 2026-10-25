@@ -11,6 +11,7 @@ export interface FeedItem {
   rank: number;
   article: ArticleCard;
   reasons: RecommendationReason[];
+  components?: Record<string, unknown>;
 }
 
 export interface FeedSnapshot {

@@ -10,7 +10,7 @@ import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 # 清表顺序：子表在前，避免外键约束阻塞
-_TEARDOWN_ORDER = "feed_items feed_snapshots curations ingest_items ingest_batches user_events favorite_group_items favorites favorite_groups notes user_article_states user_interests model_configs job_attempts idempotency_records audit_events article_url_keys article_media content_versions article_versions article_origins articles sources runtime_config algorithm_configs feature_models artifacts jobs sessions users"
+_TEARDOWN_ORDER = "feed_items feed_snapshots curations ingest_items ingest_batches user_events favorite_group_items favorites favorite_groups notes user_article_states user_interests ai_turns ai_conversations ai_runs ai_inputs model_configs translation_config job_attempts idempotency_records audit_events article_url_keys article_media content_versions article_versions article_origins articles sources runtime_config algorithm_configs feature_models artifacts jobs sessions login_throttles users"
 
 
 @pytest.fixture(autouse=True)

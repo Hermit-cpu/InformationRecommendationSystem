@@ -48,9 +48,12 @@ import type {
   ExperimentMetric,
   ExperimentRun,
   ExperimentRunInput,
+  FeatureModel,
   IngestBatch,
   QualityReport,
   RuntimeConfig,
+  TranslationConfig,
+  TranslationConfigInput,
 } from "../contracts/admin";
 
 export interface CatalogParams {
@@ -134,6 +137,7 @@ export interface AIServices {
     question: string,
     etag: string,
   ): Promise<ConversationTurn>;
+  cancelRun(runId: UUID): Promise<void>;
 }
 
 export interface AdminServices {
@@ -165,10 +169,20 @@ export interface AdminServices {
   runtimeConfig(): Promise<RuntimeConfig>;
   updateRuntimeConfig(
     patch: Partial<
-      Pick<RuntimeConfig, "recommendations_algorithm_id" | "world_algorithm_id">
+      Pick<
+        RuntimeConfig,
+        | "recommendations_algorithm_id"
+        | "world_algorithm_id"
+        | "feature_model_id"
+      >
     >,
     etag: string,
   ): Promise<RuntimeConfig>;
+  featureModels(): Promise<FeatureModel[]>;
+  createFeatureModel(
+    maxFeatures: number,
+    activate: boolean,
+  ): Promise<FeatureModel>;
   curations(): Promise<Curation[]>;
   createCuration(
     articleId: UUID,
@@ -193,9 +207,14 @@ export interface AdminServices {
     patch: Partial<Pick<AdminAccount, "roles" | "status">>,
     etag: string,
   ): Promise<AdminAccount>;
-  resetPassword(id: UUID): Promise<{ message: string }>;
+  resetPassword(id: UUID, newPassword: string): Promise<{ message: string }>;
   cleanupPreview(scope: CleanupPreview["scope"]): Promise<CleanupPreview>;
   auditEvents(): Promise<AuditEvent[]>;
+  translationConfig(): Promise<TranslationConfig>;
+  updateTranslationConfig(
+    input: TranslationConfigInput,
+    etag: string | null,
+  ): Promise<TranslationConfig>;
 }
 
 export interface DemoControlServices {

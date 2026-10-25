@@ -125,7 +125,7 @@ onMounted(load);
 
 <style scoped>
 .notes-page {
-  max-width: 1120px;
+  max-width: var(--reader-frame-max);
   margin-inline: auto;
 }
 .notes-toolbar {

@@ -49,7 +49,7 @@ const entries = [
 </script>
 
 <template>
-  <section class="ui-page">
+  <section class="ui-page me-page">
     <header class="ui-page-header">
       <div class="ui-page-header__copy">
         <p class="ui-eyebrow">MY READING DESK</p>
@@ -139,6 +139,10 @@ const entries = [
 </template>
 
 <style scoped>
+.me-page {
+  max-width: var(--reader-frame-max);
+  margin-inline: auto;
+}
 .me-identity {
   display: grid;
   grid-template-columns: minmax(180px, 0.8fr) minmax(300px, 1.4fr) minmax(

@@ -142,7 +142,7 @@ onMounted(load);
 </script>
 
 <template>
-  <section class="ui-page">
+  <section class="ui-page model-page">
     <header class="ui-page-header">
       <div class="ui-page-header__copy">
         <p class="ui-eyebrow">PERSONAL MODEL SERVICE</p>
@@ -331,6 +331,10 @@ onMounted(load);
 </template>
 
 <style scoped>
+.model-page {
+  max-width: var(--reader-frame-max);
+  margin-inline: auto;
+}
 .model-layout {
   display: grid;
   grid-template-columns: minmax(0, 1.15fr) minmax(250px, 0.55fr);

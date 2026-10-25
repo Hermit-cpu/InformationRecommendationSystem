@@ -560,7 +560,7 @@ onMounted(load);
 
 <style scoped>
 .library-page {
-  max-width: 1180px;
+  max-width: var(--reader-frame-max);
   margin-inline: auto;
 }
 .library-header {

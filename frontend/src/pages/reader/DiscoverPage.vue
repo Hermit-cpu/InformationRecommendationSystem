@@ -296,7 +296,7 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .discover-page {
-  max-width: 1080px;
+  max-width: var(--reader-frame-max);
   margin-inline: auto;
   min-width: 0;
 }

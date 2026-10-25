@@ -53,6 +53,7 @@ copy .env.example .env
 - AI 官方一手：OpenAI News、Google DeepMind、Google AI Blog、Microsoft Research
 - AI 第三方镜像：Anthropic News（rsshub.bestblogs.dev，非官方源，界面按名称标注）
 - AI 媒体：TechCrunch AI、The Verge AI、MIT Technology Review
+- 政治：BBC Politics
 - 经济：BBC Business、CNBC Economy、The Economist Finance & Economics
 - 美国综合：NPR Top Stories、NPR World、PBS NewsHour World
 - 中国：BBC China、SCMP China、CGTN China

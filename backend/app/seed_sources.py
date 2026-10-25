@@ -16,6 +16,13 @@ SOURCE_CATALOG: list[dict] = [
         "rights": "summary_allowed",
     },
     {
+        "name": "BBC Politics",
+        "feed_url": "https://feeds.bbci.co.uk/news/politics/rss.xml",
+        "default_topic": "politics",
+        "schedule": "0 */4 * * *",
+        "rights": "summary_allowed",
+    },
+    {
         "name": "BBC Business",
         "feed_url": "https://feeds.bbci.co.uk/news/business/rss.xml",
         "default_topic": "business",

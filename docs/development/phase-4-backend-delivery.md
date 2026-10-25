@@ -62,8 +62,8 @@
 
 - 后端 pytest：56 项通过（独立测试库 `infosys_test`，docker 容器内，逐测试清表）。新增覆盖：翻页边界不跳号、world 游标拒绝个人快照、撤下详情/媒体关闭、采集同任务重跑、账号+IP 登录限流、CSRF 摘要、游标筛选绑定、私网目标拒绝、许可来源全文、翻译未配置不伪造、租约过期重领与旧 worker 拒绝、cron 调度。
 - 前端：`pnpm lint`、`format:check`、`typecheck`、`test:unit`（123 项）、`build`、mock `test:e2e`（26 项）全部通过。
-- 真实端到端（本机，非模拟）：18 个 RSS/Atom 来源入库 586 篇（含 OpenAI News、Google DeepMind、Google AI Blog、Microsoft Research 官方一手源，以及 Anthropic News 第三方镜像）；主题分布为 technology 239、world 182、business 164、culture 1；world 快照 60 篇、18 个来源均覆盖；真实后端 Playwright 冒烟（登录→首页→主报道→文章页）通过。
-- 备份恢复：`scripts/backup-db.sh` 生成 586 篇/18 来源的 dump，`scripts/restore-db.sh` 恢复到临时库并核对数量后删除。
+- 真实端到端（本机，非模拟）：19 个 RSS/Atom 来源入库 687 篇（含 OpenAI News、Google DeepMind、Google AI Blog、Microsoft Research 官方一手源，以及 Anthropic News 第三方镜像）；主题分布为 technology 239、world 234、business 165、politics 48、culture 1；world 快照 60 篇、19 个来源均覆盖；真实后端 Playwright 冒烟（登录→首页→主报道→文章页）通过。
+- 备份恢复：`scripts/backup-db.sh` 生成 687 篇/19 来源的 dump，`scripts/restore-db.sh` 恢复到临时库并核对数量后删除。
 - 服务重启/租约：旧会话与数据保持；租约过期重领和旧 worker 拒写有自动测试；采集批次重跑不再撞唯一键。
 
 ## 模拟数据清理边界（按“接入一批清理一批”约定）

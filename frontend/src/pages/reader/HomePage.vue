@@ -17,8 +17,8 @@ const isMockData = import.meta.env.VITE_DATA_MODE === "mock";
 const editionNote = computed(() =>
   reader.activeKind === "personal"
     ? isMockData
-      ? "一份有序的阅读提案。推荐理由为模拟示例。"
-      : "一份有序的阅读提案。推荐理由由当前算法配置计算生成。"
+      ? "一份有序的阅读提案。模拟推荐示例。"
+      : "一份有序的阅读提案。按当前算法配置生成。"
     : isMockData
       ? "编辑精选的模拟报道，不代表客观的全球重要性排序。"
       : "按时间自动生成并叠加管理员精选，不代表客观重要性排序。",
@@ -81,10 +81,6 @@ function openArticle(articleId: UUID) {
 
 <template>
   <div class="home-feed">
-    <FeedTabs
-      :model-value="reader.activeKind"
-      @update:model-value="selectFeed"
-    />
     <section
       id="home-feed-panel"
       role="tabpanel"
@@ -92,7 +88,7 @@ function openArticle(articleId: UUID) {
       tabindex="0"
     >
       <header class="edition-heading">
-        <div>
+        <div class="edition-heading__copy">
           <p class="edition-heading__eyebrow">
             {{
               reader.activeKind === "personal"
@@ -100,28 +96,29 @@ function openArticle(articleId: UUID) {
                 : "THE WORLD BRIEFING"
             }}
           </p>
-          <h1>
-            {{
-              reader.activeKind === "personal"
-                ? "为你的下一次发现"
-                : "从不同视角，阅读世界"
-            }}
-          </h1>
+          <h1 v-if="reader.activeKind === 'personal'">为你的下一次发现</h1>
+          <h1 v-else class="reader-sr-only">全球要闻</h1>
           <p class="edition-heading__note">{{ editionNote }}</p>
           <p v-if="reader.topic" class="edition-heading__filter">
             当前栏目：{{ topicLabel }} · 保留原快照顺序
           </p>
         </div>
-        <button
-          v-if="reader.activeKind === 'personal' && reader.snapshot"
-          class="feed-button"
-          data-action="refresh"
-          type="button"
-          :disabled="reader.refreshing || reader.loading"
-          @click="reader.refresh()"
-        >
-          {{ reader.refreshing ? "正在刷新…" : "刷新推荐" }}
-        </button>
+        <div class="edition-heading__actions">
+          <FeedTabs
+            :model-value="reader.activeKind"
+            @update:model-value="selectFeed"
+          />
+          <button
+            v-if="reader.activeKind === 'personal' && reader.snapshot"
+            class="feed-button"
+            data-action="refresh"
+            type="button"
+            :disabled="reader.refreshing || reader.loading"
+            @click="reader.refresh()"
+          >
+            {{ reader.refreshing ? "正在刷新…" : "刷新推荐" }}
+          </button>
+        </div>
       </header>
 
       <p
@@ -211,11 +208,7 @@ function openArticle(articleId: UUID) {
         >
           <section v-if="lead" aria-label="主报道">
             <h2 class="feed-section-title">主报道 <span>THE LEAD</span></h2>
-            <LeadStory
-              :item="lead"
-              :kind="reader.activeKind"
-              @open="openArticle"
-            />
+            <LeadStory :item="lead" @open="openArticle" />
           </section>
           <section v-if="secondary.length" aria-label="次要报道">
             <h2 class="feed-section-title">次要报道 <span>IN FOCUS</span></h2>
@@ -225,8 +218,6 @@ function openArticle(articleId: UUID) {
                 :key="item.article.article_id"
                 :article="item.article"
                 :rank="item.rank"
-                :reasons="item.reasons"
-                :kind="reader.activeKind"
                 variant="secondary"
                 @open="openArticle"
               />
@@ -239,8 +230,6 @@ function openArticle(articleId: UUID) {
               :key="item.article.article_id"
               :article="item.article"
               :rank="item.rank"
-              :reasons="item.reasons"
-              :kind="reader.activeKind"
               variant="brief"
               @open="openArticle"
             />
@@ -261,8 +250,6 @@ function openArticle(articleId: UUID) {
               :key="item.article.article_id"
               :article="item.article"
               :rank="item.rank"
-              :reasons="item.reasons"
-              :kind="reader.activeKind"
               @open="openArticle"
             />
           </div>
@@ -297,10 +284,20 @@ function openArticle(articleId: UUID) {
 <style scoped>
 .edition-heading {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   justify-content: space-between;
   gap: 24px;
-  padding-block: clamp(30px, 4vw, 52px);
+  padding-block: clamp(18px, 2.6vw, 30px);
+}
+.edition-heading__copy {
+  min-width: 0;
+}
+.edition-heading__actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 18px;
 }
 .edition-heading__eyebrow {
   margin-bottom: 14px;
@@ -310,10 +307,10 @@ function openArticle(articleId: UUID) {
   letter-spacing: 0.16em;
 }
 .edition-heading h1 {
-  margin-bottom: 16px;
-  font-size: clamp(1.7rem, 3vw, 2.5rem);
+  margin-bottom: 10px;
+  font-size: clamp(1.45rem, 2.2vw, 1.9rem);
   font-weight: 750;
-  letter-spacing: -0.04em;
+  letter-spacing: -0.035em;
 }
 .edition-heading__note,
 .edition-heading__filter {
@@ -439,7 +436,11 @@ function openArticle(articleId: UUID) {
   .edition-heading {
     align-items: flex-start;
     flex-direction: column;
-    gap: 18px;
+    gap: 14px;
+  }
+  .edition-heading__actions {
+    justify-content: flex-start;
+    width: 100%;
   }
   .feed-state--error {
     align-items: flex-start;

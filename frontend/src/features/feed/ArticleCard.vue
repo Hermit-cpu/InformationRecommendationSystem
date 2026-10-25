@@ -1,21 +1,16 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import type { ArticleCard as ArticleCardData } from "../../contracts/article";
-import type { RecommendationReason } from "../../contracts/feed";
 import type { UUID } from "../../contracts/common";
-import type { FeedKind } from "../../stores/reader";
 import { useLanguageStore } from "../../stores/language";
-import { isMockData } from "../../services/data-mode";
 
 const props = withDefaults(
   defineProps<{
     article: ArticleCardData;
     rank?: number;
-    reasons?: RecommendationReason[];
-    kind?: FeedKind;
     variant?: "lead" | "secondary" | "brief" | "continuation" | "catalog";
   }>(),
-  { variant: "continuation", reasons: () => [] },
+  { variant: "continuation" },
 );
 const emit = defineEmits<{ open: [articleId: UUID] }>();
 const language = useLanguageStore();
@@ -156,19 +151,6 @@ function recordOpen(event: MouseEvent) {
       >
         视频预留 · 本阶段不提供播放
       </p>
-      <ul
-        v-if="kind === 'personal' && reasons.length"
-        class="article-card__reasons"
-        aria-label="示例推荐理由"
-      >
-        <li v-for="(reason, index) in reasons" :key="`${reason.code}-${index}`">
-          <span>{{ isMockData ? "示例理由" : "推荐理由" }}</span>
-          {{ reason.message }}
-        </li>
-      </ul>
-      <p v-else-if="kind === 'world'" class="article-card__curation">
-        {{ isMockData ? "编辑精选 · 模拟要闻" : "编辑精选" }}
-      </p>
     </div>
   </article>
 </template>
@@ -242,22 +224,6 @@ function recordOpen(event: MouseEvent) {
 .article-card__read {
   color: var(--color-ink);
 }
-.article-card__reasons {
-  padding: 0;
-  margin: 0;
-  list-style: none;
-  color: var(--color-muted);
-  font-size: 0.78rem;
-}
-.article-card__reasons li + li {
-  margin-top: 6px;
-}
-.article-card__reasons span {
-  margin-right: 6px;
-  color: var(--color-accent);
-  font-weight: 600;
-}
-.article-card__curation,
 .article-card__notice {
   margin-bottom: 8px;
   color: var(--color-muted);

@@ -81,7 +81,10 @@ function selectSection(code: string) {
         to="/"
         aria-label="THE READER 新闻阅读首页"
       >
-        <span class="site-brand__english">THE READER</span>
+        <span class="site-brand__title">
+          <span class="site-brand__english">THE READER</span>
+          <span class="site-brand__tagline">从不同视角，阅读世界</span>
+        </span>
         <span class="site-brand__chinese">新闻阅读 · 独立观察</span>
       </RouterLink>
       <form class="site-search" role="search" @submit.prevent="submitSearch">
@@ -124,6 +127,30 @@ function selectSection(code: string) {
 </template>
 
 <style scoped>
+.site-brand__title {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 18px;
+}
+.site-brand__tagline {
+  padding-bottom: 5px;
+  color: var(--color-muted);
+  font-size: 0.82rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  white-space: nowrap;
+}
+@media (max-width: 640px) {
+  .site-brand__title {
+    display: block;
+  }
+  .site-brand__tagline {
+    display: block;
+    padding-bottom: 0;
+    margin-top: 12px;
+  }
+}
 .site-language-toggle {
   display: inline-flex;
   align-items: center;

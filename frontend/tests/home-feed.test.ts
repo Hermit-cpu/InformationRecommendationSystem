@@ -485,13 +485,14 @@ describe("home editorial feed", () => {
     expect(wrapper.get("#feed-tab-world").attributes("aria-selected")).toBe(
       "true",
     );
-    expect(wrapper.text()).toContain("编辑精选");
-    expect(wrapper.text()).not.toContain("示例理由");
+    expect(wrapper.find(".article-card__reasons").exists()).toBe(false);
+    expect(wrapper.find(".article-card__curation").exists()).toBe(false);
     expect(wrapper.find('[data-action="refresh"]').exists()).toBe(false);
     await wrapper.get("#feed-tab-personal").trigger("click");
     await flushPromises();
     expect(store.loadedPages).toBe(2);
-    expect(wrapper.text()).toContain("示例理由");
+    expect(wrapper.text()).not.toContain("示例理由");
+    expect(wrapper.find(".article-card__reasons").exists()).toBe(false);
     expect(replace).toHaveBeenCalledTimes(3);
     expect(push).not.toHaveBeenCalled();
     expect(services.feed.latest).toHaveBeenCalledTimes(2);
@@ -684,14 +685,12 @@ describe.each([
         props: {
           article: entry.article,
           rank: entry.rank,
-          reasons: entry.reasons,
-          kind: "personal",
         },
         global: { plugins: [router] },
       });
     }
     return mount(LeadStory, {
-      props: { item: entry, kind: "personal" },
+      props: { item: entry },
       global: { plugins: [router] },
     });
   }
@@ -713,7 +712,7 @@ describe.each([
     expect(wrapper.text()).toContain("已读");
     expect(wrapper.text()).toContain("Fictional journal");
     expect(wrapper.text()).toContain("Second fictional source");
-    expect(wrapper.text()).toContain("示例理由");
+    expect(wrapper.text()).not.toContain("示例理由");
     expect(wrapper.text()).not.toContain("2026-10-25");
     expect(wrapper.find("time").exists()).toBe(false);
     expect(wrapper.find(".article-card__media").exists()).toBe(false);

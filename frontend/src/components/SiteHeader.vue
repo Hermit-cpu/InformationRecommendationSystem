@@ -34,6 +34,26 @@ const editionDate = computed(() =>
   }).format(new Date()),
 );
 
+const activeTopic = computed(() =>
+  typeof route.query.topic === "string" ? route.query.topic : "",
+);
+
+// A section only earns a slot once the current feed actually carries a report for it.
+const visibleSections = computed(() => {
+  const covered = new Set(
+    (reader.snapshot?.items ?? [])
+      .map((item) => item.article.topic?.code)
+      .filter((code): code is string => Boolean(code)),
+  );
+  if (!covered.size) return sections;
+  return sections.filter(
+    (section) =>
+      !section.code ||
+      covered.has(section.code) ||
+      section.code === activeTopic.value,
+  );
+});
+
 function submitSearch() {
   const query = searchQuery.value.trim();
   if (!query) return;
@@ -60,6 +80,10 @@ function selectFeed(kind: FeedKind) {
   void router.replace({
     query: { ...route.query, feed: kind === "world" ? "world" : "for-you" },
   });
+}
+
+function goBackToFeed() {
+  void router.push(reader.articleSource?.fullPath ?? "/");
 }
 </script>
 
@@ -121,7 +145,10 @@ function selectFeed(kind: FeedKind) {
     <nav class="section-nav" aria-label="新闻栏目">
       <div class="section-nav__inner reader-wrap">
         <ul class="section-nav__links">
-          <li v-for="section in sections" :key="section.code || 'latest'">
+          <li
+            v-for="section in visibleSections"
+            :key="section.code || 'latest'"
+          >
             <button
               type="button"
               :aria-current="
@@ -136,20 +163,34 @@ function selectFeed(kind: FeedKind) {
             </button>
           </li>
         </ul>
-        <div v-if="route.name === 'home'" class="section-nav__feed">
-          <FeedTabs
-            :model-value="reader.activeKind"
-            @update:model-value="selectFeed"
-          />
+        <div
+          v-if="route.name === 'home' || route.name === 'article'"
+          class="section-nav__feed"
+        >
+          <template v-if="route.name === 'home'">
+            <FeedTabs
+              :model-value="reader.activeKind"
+              @update:model-value="selectFeed"
+            />
+            <button
+              v-if="reader.activeKind === 'personal' && reader.snapshot"
+              class="section-nav__refresh"
+              data-action="refresh"
+              type="button"
+              :disabled="reader.refreshing || reader.loading"
+              @click="reader.refresh()"
+            >
+              {{ reader.refreshing ? "正在刷新…" : "刷新推荐" }}
+            </button>
+          </template>
           <button
-            v-if="reader.activeKind === 'personal' && reader.snapshot"
+            v-else
             class="section-nav__refresh"
-            data-action="refresh"
+            data-action="back"
             type="button"
-            :disabled="reader.refreshing || reader.loading"
-            @click="reader.refresh()"
+            @click="goBackToFeed"
           >
-            {{ reader.refreshing ? "正在刷新…" : "刷新推荐" }}
+            <span aria-hidden="true">←</span>&nbsp;返回阅读列表
           </button>
         </div>
       </div>

@@ -1,8 +1,10 @@
 import { flushPromises, mount } from "@vue/test-utils";
 import { beforeEach, expect, it, vi } from "vitest";
-import { createPinia } from "pinia";
+import { createPinia, setActivePinia } from "pinia";
 import { createMemoryHistory, createRouter } from "vue-router";
 import SiteHeader from "../src/components/SiteHeader.vue";
+import type { FeedSnapshot } from "../src/contracts/feed";
+import { useReaderStore } from "../src/stores/reader";
 
 const routeComponent = { template: "<main />" };
 
@@ -32,13 +34,34 @@ async function mountHeader(initialRoute: string) {
   await router.push(initialRoute);
   await router.isReady();
 
+  const pinia = createPinia();
+  setActivePinia(pinia);
   const push = vi.spyOn(router, "push");
   const replace = vi.spyOn(router, "replace");
   const wrapper = mount(SiteHeader, {
-    global: { plugins: [createPinia(), router] },
+    global: { plugins: [pinia, router] },
   });
 
   return { push, replace, router, wrapper };
+}
+
+function coveredSnapshot(codes: string[]) {
+  return {
+    items: codes.map((code, index) => ({
+      rank: index + 1,
+      article: { topic: { code } },
+      reasons: [],
+    })),
+    warnings: [],
+    has_more: false,
+    next_cursor: null,
+  } as unknown as FeedSnapshot;
+}
+
+async function sectionLabels(
+  wrapper: Awaited<ReturnType<typeof mountHeader>>["wrapper"],
+) {
+  return wrapper.findAll(".section-nav__links button").map((b) => b.text());
 }
 
 async function submitSearch(
@@ -85,4 +108,25 @@ it("replaces the current discover route for another search", async () => {
   expect(router.currentRoute.value.query).toEqual({ q: "lunar science" });
   expect(replace).toHaveBeenCalledTimes(1);
   expect(push).not.toHaveBeenCalled();
+});
+
+it("lists only the sections the loaded feed covers", async () => {
+  const { wrapper } = await mountHeader("/");
+  useReaderStore().snapshot = coveredSnapshot(["science", "culture"]);
+  await flushPromises();
+
+  expect(await sectionLabels(wrapper)).toEqual(["最新", "科学", "文化"]);
+});
+
+it("keeps a selected section reachable even without coverage", async () => {
+  const { wrapper } = await mountHeader("/?topic=environment");
+  useReaderStore().snapshot = coveredSnapshot(["science", "culture"]);
+  await flushPromises();
+
+  expect(await sectionLabels(wrapper)).toEqual([
+    "最新",
+    "科学",
+    "文化",
+    "气候",
+  ]);
 });

@@ -7,7 +7,6 @@ import ReaderLayout from "../src/app/ReaderLayout.vue";
 import appRouter from "../src/app/router";
 import HomePage from "../src/pages/reader/HomePage.vue";
 import ArticleCard from "../src/features/feed/ArticleCard.vue";
-import LeadStory from "../src/features/feed/LeadStory.vue";
 import type { FeedItem, FeedSnapshot } from "../src/contracts/feed";
 import { services } from "../src/services";
 import { ReaderServiceError } from "../src/services/types";
@@ -411,19 +410,20 @@ function ranks(wrapper: Pick<DOMWrapper<Element>, "findAll">) {
 }
 
 describe("home editorial feed", () => {
-  it("replaces the home placeholder and assigns immutable ranks to editorial regions once", async () => {
+  it("replaces the home placeholder and assigns immutable ranks to the daily feed once", async () => {
     const { wrapper, router } = await mountHome();
     expect(router.resolve("/").matched[0]?.components?.default).toBe(
       ReaderLayout,
     );
     expect(router.resolve("/").matched[1]?.components?.default).toBe(HomePage);
-    expect(ranks(wrapper.get('[aria-label="主报道"]'))).toEqual([1]);
-    expect(ranks(wrapper.get('[aria-label="更多报道"]'))).toEqual([
-      2, 3, 4, 5, 6,
+    expect(ranks(wrapper.get('[aria-label="每日推荐"]'))).toEqual([
+      1, 2, 3, 4, 5, 6,
     ]);
     await wrapper.get('[data-action="load-more"]').trigger("click");
     await flushPromises();
-    expect(ranks(wrapper.get('[aria-label="继续阅读"]'))).toEqual([7, 8]);
+    expect(ranks(wrapper.get('[aria-label="每日推荐"]'))).toEqual([
+      1, 2, 3, 4, 5, 6, 7, 8,
+    ]);
     expect(ranks(wrapper)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
     expect(wrapper.text()).toContain("已展示当前快照的全部资讯");
     expect(wrapper.find('[data-action="load-more"]').exists()).toBe(false);
@@ -443,7 +443,7 @@ describe("home editorial feed", () => {
     await wrapper.get('[data-action="retry"]').trigger("click");
     await flushPromises();
     expect(ranks(wrapper)).toEqual([8]);
-    expect(wrapper.text()).toContain("暂无更多未读资讯");
+    expect(wrapper.text()).not.toContain("暂无更多未读资讯");
     expect(wrapper.find('[role="alert"]').exists()).toBe(false);
   });
 
@@ -476,7 +476,7 @@ describe("home editorial feed", () => {
     expect(router.currentRoute.value.query.topic).toBe("culture");
     expect(ranks(wrapper)).toEqual([2]);
     expect(wrapper.find('[aria-label="主报道"]').exists()).toBe(false);
-    expect(ranks(wrapper.get('[aria-label="更多报道"]'))).toEqual([2]);
+    expect(ranks(wrapper.get('[aria-label="每日推荐"]'))).toEqual([2]);
     await wrapper.get("#feed-tab-world").trigger("click");
     await flushPromises();
     expect(router.currentRoute.value.query).toEqual({
@@ -671,27 +671,18 @@ describe("home editorial feed", () => {
   );
 });
 
-describe.each([
-  ["article card", ArticleCard],
-  ["lead story", LeadStory],
-] as const)("%s media and metadata", (_name, component) => {
+describe("article card media and metadata", () => {
   async function mountCard(entry: FeedItem) {
     const router = createRouter({
       history: createMemoryHistory(),
       routes: appRouter.options.routes,
     });
     await router.push("/");
-    if (component === ArticleCard) {
-      return mount(ArticleCard, {
-        props: {
-          article: entry.article,
-          rank: entry.rank,
-        },
-        global: { plugins: [router] },
-      });
-    }
-    return mount(LeadStory, {
-      props: { item: entry },
+    return mount(ArticleCard, {
+      props: {
+        article: entry.article,
+        rank: entry.rank,
+      },
       global: { plugins: [router] },
     });
   }
@@ -739,11 +730,7 @@ describe.each([
       ...entry.article,
       cover: { ...entry.article.cover!, url: "/different-local.svg" },
     };
-    await wrapper.setProps(
-      component === ArticleCard
-        ? { article: changedArticle }
-        : { item: { ...entry, article: changedArticle } },
-    );
+    await wrapper.setProps({ article: changedArticle });
     expect(wrapper.get("img").attributes("src")).toBe("/different-local.svg");
   });
 });

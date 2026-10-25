@@ -3,7 +3,6 @@ import { computed, watch } from "vue";
 import { onBeforeRouteLeave, useRoute } from "vue-router";
 import type { UUID } from "../../contracts/common";
 import ArticleCard from "../../features/feed/ArticleCard.vue";
-import LeadStory from "../../features/feed/LeadStory.vue";
 import { useReaderStore } from "../../stores/reader";
 
 const route = useRoute();
@@ -36,16 +35,6 @@ watch(
 onBeforeRouteLeave(() => {
   reader.rememberScroll(window.scrollY);
 });
-
-const lead = computed(() =>
-  reader.visibleItems.find((item) => item.rank === 1),
-);
-const more = computed(() =>
-  reader.visibleItems.filter((item) => item.rank >= 2 && item.rank <= 6),
-);
-const continuation = computed(() =>
-  reader.visibleItems.filter((item) => item.rank > 6),
-);
 
 function openArticle(articleId: UUID) {
   reader.rememberScroll(window.scrollY);
@@ -117,13 +106,6 @@ function openArticle(articleId: UUID) {
       </div>
 
       <template v-if="reader.snapshot">
-        <p
-          v-if="reader.snapshot.unread_exhausted"
-          class="feed-state"
-          role="status"
-        >
-          暂无更多未读资讯；保留当前名单，不回填已读报道。
-        </p>
         <ul
           v-if="reader.snapshot.warnings.length"
           class="feed-warnings"
@@ -145,41 +127,30 @@ function openArticle(articleId: UUID) {
           <span v-if="reader.snapshot.has_more">可继续加载当前快照。</span>
         </p>
 
-        <section v-if="lead" class="feed-lead" aria-label="主报道">
-          <h2 class="feed-section-title">主报道 <span>THE LEAD</span></h2>
-          <LeadStory :item="lead" @open="openArticle" />
-        </section>
-
-        <section v-if="more.length" class="feed-more" aria-label="更多报道">
+        <section
+          v-if="reader.visibleItems.length"
+          class="feed-daily"
+          :aria-label="
+            reader.activeKind === 'personal' ? '每日推荐' : '全球要闻'
+          "
+        >
           <h2 class="feed-section-title">
-            更多报道 <span>MORE COVERAGE</span>
+            {{ reader.activeKind === "personal" ? "每日推荐" : "全球要闻" }}
+            <span>
+              {{
+                reader.activeKind === "personal"
+                  ? "DAILY PICKS"
+                  : "WORLD BRIEFING"
+              }}
+            </span>
           </h2>
-          <div class="feed-more__grid">
+          <div class="feed-daily__grid">
             <ArticleCard
-              v-for="item in more"
+              v-for="item in reader.visibleItems"
               :key="item.article.article_id"
               :article="item.article"
               :rank="item.rank"
               variant="brief"
-              @open="openArticle"
-            />
-          </div>
-        </section>
-
-        <section
-          v-if="continuation.length"
-          class="feed-continuation"
-          aria-label="继续阅读"
-        >
-          <h2 class="feed-section-title">
-            继续阅读 <span>MORE TO EXPLORE</span>
-          </h2>
-          <div class="feed-continuation__grid">
-            <ArticleCard
-              v-for="item in continuation"
-              :key="item.article.article_id"
-              :article="item.article"
-              :rank="item.rank"
               @open="openArticle"
             />
           </div>
@@ -212,6 +183,10 @@ function openArticle(articleId: UUID) {
 </template>
 
 <style scoped>
+.home-feed {
+  max-width: var(--reader-frame-max);
+  margin-inline: auto;
+}
 .feed-button {
   flex-shrink: 0;
   min-height: 44px;
@@ -275,50 +250,16 @@ function openArticle(articleId: UUID) {
   font-weight: 500;
   letter-spacing: 0.12em;
 }
-.feed-lead .article-card--lead.article-card--with-media {
-  display: grid;
-  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
-  gap: clamp(28px, 4vw, 52px);
-  align-items: start;
+.feed-daily__grid {
+  column-count: 2;
+  column-fill: balance;
+  column-gap: clamp(40px, 4.5vw, 56px);
+  column-rule: 1px solid var(--color-line);
 }
-.feed-lead .article-card--lead .article-card__body {
-  grid-column: 1;
-  grid-row: 1;
-}
-.feed-lead .article-card--lead .article-card__media {
-  grid-column: 2;
-  grid-row: 1;
-  margin: 0;
-}
-.feed-lead .article-card--lead .article-card__media img {
-  aspect-ratio: 4 / 3;
-  max-height: 520px;
-  object-fit: cover;
-}
-.feed-lead .article-card--lead .article-card__title {
-  font-size: clamp(2rem, 3.6vw, 3.2rem);
-}
-.feed-more {
-  margin-top: 38px;
-}
-.feed-more__grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 26px 32px;
-}
-.feed-more__grid > .article-card {
-  padding-bottom: 22px;
-  border-bottom: 1px solid var(--color-line);
-}
-.feed-continuation {
-  margin-top: 40px;
-}
-.feed-continuation__grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 32px;
-}
-.feed-continuation__grid > .article-card {
+.feed-daily__grid > .article-card {
+  break-inside: avoid;
+  padding-bottom: 24px;
+  margin-bottom: 32px;
   border-bottom: 1px solid var(--color-line);
 }
 .feed-pagination {
@@ -341,34 +282,19 @@ function openArticle(articleId: UUID) {
   border-top: 1px solid var(--color-line);
   background: var(--color-info);
 }
-@media (max-width: 1000px) {
-  .feed-more__grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
 @media (max-width: 900px) {
-  .feed-continuation__grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .feed-daily__grid {
+    column-count: 1;
+    column-rule: none;
+  }
+  .feed-daily__grid > .article-card {
+    margin-bottom: 28px;
   }
 }
 @media (max-width: 640px) {
-  .feed-lead .article-card--lead.article-card--with-media {
-    display: block;
-  }
-  .feed-more__grid {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0;
-  }
-  .feed-more__grid > .article-card + .article-card {
-    padding-top: 22px;
-    border-top: 1px solid var(--color-line);
-  }
   .feed-state--error {
     align-items: flex-start;
     flex-direction: column;
-  }
-  .feed-continuation__grid {
-    grid-template-columns: minmax(0, 1fr);
   }
   .feed-skeleton > div:not(:first-child) {
     min-height: 130px;

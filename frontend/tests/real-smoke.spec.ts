@@ -13,7 +13,7 @@ test("real backend: login, read feed and open an article", async ({ page }) => {
   if (await generate.isVisible().catch(() => false)) {
     await generate.click();
   }
-  const lead = page.getByRole("region", { name: "主报道" });
+  const lead = page.getByRole("region", { name: "每日推荐" });
   await expect(lead).toBeVisible({ timeout: 60_000 });
   const firstLink = lead.getByRole("link").first();
   const title = (await firstLink.textContent())?.trim() ?? "";

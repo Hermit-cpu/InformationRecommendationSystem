@@ -8,7 +8,7 @@ const props = withDefaults(
   defineProps<{
     article: ArticleCardData;
     rank?: number;
-    variant?: "lead" | "secondary" | "brief" | "continuation" | "catalog";
+    variant?: "brief" | "continuation" | "catalog";
   }>(),
   { variant: "continuation" },
 );
@@ -84,7 +84,7 @@ function recordOpen(event: MouseEvent) {
       <img
         :src="article.cover.url"
         :alt="article.cover.alt || displayTitle"
-        :loading="variant === 'lead' || variant === 'brief' ? 'eager' : 'lazy'"
+        :loading="variant === 'brief' ? 'eager' : 'lazy'"
         @error="imageFailed = true"
       />
       <figcaption v-if="article.cover.credit">
@@ -233,16 +233,6 @@ function recordOpen(event: MouseEvent) {
   color: var(--color-muted);
   font-size: 0.78rem;
 }
-.article-card--lead .article-card__title {
-  font-size: clamp(2.15rem, 3.4vw, 3.6rem);
-  font-weight: 800;
-  letter-spacing: -0.045em;
-  line-height: 1.08;
-}
-.article-card--lead .article-card__summary {
-  font-size: 1.06rem;
-  line-height: 1.75;
-}
 .article-card--brief .article-card__title {
   font-size: 1.15rem;
   letter-spacing: -0.02em;
@@ -288,15 +278,6 @@ function recordOpen(event: MouseEvent) {
   .article-card--catalog .article-card__media {
     grid-column: 1;
     grid-row: 2;
-  }
-  .article-card--secondary .article-card__title {
-    font-size: 1.15rem;
-  }
-  .article-card--secondary .article-card__summary {
-    font-size: 0.92rem;
-  }
-  .article-card--lead .article-card__title {
-    font-size: clamp(2rem, 8.5vw, 3rem);
   }
 }
 </style>

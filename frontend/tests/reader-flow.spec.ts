@@ -19,7 +19,7 @@ async function login(
 test("home, article and return preserve the reading path", async ({ page }) => {
   await login(page);
   await expect(page.getByRole("tab", { name: "为你推荐" })).toBeVisible();
-  const lead = page.getByRole("region", { name: "主报道" });
+  const lead = page.getByRole("region", { name: "每日推荐" });
   const title = await lead.getByRole("link").first().textContent();
   await lead.getByRole("link").first().click();
   await expect(page).toHaveURL(/\/articles\//);
@@ -154,7 +154,7 @@ test("negative feedback hides the current feed item without renumbering", async 
   page,
 }) => {
   await login(page);
-  const lead = page.getByRole("region", { name: "主报道" });
+  const lead = page.getByRole("region", { name: "每日推荐" });
   const title = await lead.getByRole("link").first().textContent();
   await lead.getByRole("link").first().click();
   await page.getByRole("button", { name: "不感兴趣" }).click();

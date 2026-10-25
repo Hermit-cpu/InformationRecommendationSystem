@@ -84,7 +84,7 @@ function recordOpen(event: MouseEvent) {
       <img
         :src="article.cover.url"
         :alt="article.cover.alt || displayTitle"
-        :loading="variant === 'lead' ? 'eager' : 'lazy'"
+        :loading="variant === 'lead' || variant === 'brief' ? 'eager' : 'lazy'"
         @error="imageFailed = true"
       />
       <figcaption v-if="article.cover.credit">
@@ -163,8 +163,12 @@ function recordOpen(event: MouseEvent) {
 }
 .article-card__media {
   margin: 0 0 22px;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: var(--color-info);
 }
 .article-card__media img {
+  display: block;
   width: 100%;
   aspect-ratio: 16 / 10;
   object-fit: cover;

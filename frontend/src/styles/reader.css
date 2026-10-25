@@ -162,12 +162,21 @@
   border-top: 1px solid var(--color-line);
 }
 
-.section-nav ul {
+.section-nav__inner {
   display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 28px;
+}
+
+.section-nav__links {
+  display: flex;
+  flex: 1 1 auto;
   flex-wrap: wrap;
   gap: 4px 26px;
+  min-width: 0;
   padding: 0;
-  margin: 0 auto;
+  margin: 0;
   list-style: none;
 }
 
@@ -380,7 +389,13 @@
     font-size: clamp(2.4rem, 13vw, 3.8rem);
   }
 
-  .section-nav ul {
+  .section-nav__inner {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 0;
+  }
+
+  .section-nav__links {
     flex-wrap: nowrap;
     gap: 22px;
     overflow-x: auto;

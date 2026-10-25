@@ -18,9 +18,7 @@ async function login(
 
 test("home, article and return preserve the reading path", async ({ page }) => {
   await login(page);
-  await expect(
-    page.getByRole("heading", { name: "为你的下一次发现" }),
-  ).toBeVisible();
+  await expect(page.getByRole("tab", { name: "为你推荐" })).toBeVisible();
   const lead = page.getByRole("region", { name: "主报道" });
   const title = await lead.getByRole("link").first().textContent();
   await lead.getByRole("link").first().click();
@@ -30,9 +28,7 @@ test("home, article and return preserve the reading path", async ({ page }) => {
   ).toBeVisible();
   await page.getByRole("button", { name: "返回阅读列表" }).click();
   await expect(page).toHaveURL(/\/$/);
-  await expect(
-    page.getByRole("heading", { name: "为你的下一次发现" }),
-  ).toBeVisible();
+  await expect(page.getByRole("tab", { name: "为你推荐" })).toBeVisible();
 });
 
 test("discover applies search, topic and sorting without losing criteria", async ({
@@ -240,9 +236,7 @@ test("temporary password account must change password before reading", async ({
 test("mobile layout has no horizontal overflow", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await login(page);
-  await expect(
-    page.getByRole("heading", { name: "为你的下一次发现" }),
-  ).toBeVisible();
+  await expect(page.getByRole("tab", { name: "为你推荐" })).toBeVisible();
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= window.innerWidth,

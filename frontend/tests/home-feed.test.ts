@@ -418,8 +418,9 @@ describe("home editorial feed", () => {
     );
     expect(router.resolve("/").matched[1]?.components?.default).toBe(HomePage);
     expect(ranks(wrapper.get('[aria-label="主报道"]'))).toEqual([1]);
-    expect(ranks(wrapper.get('[aria-label="次要报道"]'))).toEqual([2, 3]);
-    expect(ranks(wrapper.get('[aria-label="短讯"]'))).toEqual([4, 5, 6]);
+    expect(ranks(wrapper.get('[aria-label="更多报道"]'))).toEqual([
+      2, 3, 4, 5, 6,
+    ]);
     await wrapper.get('[data-action="load-more"]').trigger("click");
     await flushPromises();
     expect(ranks(wrapper.get('[aria-label="继续阅读"]'))).toEqual([7, 8]);
@@ -475,7 +476,7 @@ describe("home editorial feed", () => {
     expect(router.currentRoute.value.query.topic).toBe("culture");
     expect(ranks(wrapper)).toEqual([2]);
     expect(wrapper.find('[aria-label="主报道"]').exists()).toBe(false);
-    expect(ranks(wrapper.get('[aria-label="次要报道"]'))).toEqual([2]);
+    expect(ranks(wrapper.get('[aria-label="更多报道"]'))).toEqual([2]);
     await wrapper.get("#feed-tab-world").trigger("click");
     await flushPromises();
     expect(router.currentRoute.value.query).toEqual({

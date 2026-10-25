@@ -2,21 +2,28 @@
 import { computed, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { Languages, Search } from "@lucide/vue";
+import FeedTabs from "../features/feed/FeedTabs.vue";
 import { isMockData } from "../services/data-mode";
 import { useLanguageStore } from "../stores/language";
+import { useReaderStore } from "../stores/reader";
+import type { FeedKind } from "../stores/reader";
 
 const sections = [
   { code: "", label: "最新" },
+  { code: "world", label: "国际" },
+  { code: "politics", label: "政治" },
+  { code: "business", label: "财经" },
+  { code: "technology", label: "科技 · AI" },
   { code: "science", label: "科学" },
-  { code: "technology", label: "科技" },
   { code: "culture", label: "文化" },
-  { code: "climate", label: "气候" },
-  { code: "cities", label: "城市" },
+  { code: "environment", label: "气候" },
+  { code: "health", label: "健康" },
 ];
 
 const route = useRoute();
 const router = useRouter();
 const language = useLanguageStore();
+const reader = useReaderStore();
 const searchQuery = ref("");
 const editionDate = computed(() =>
   new Intl.DateTimeFormat("zh-CN", {
@@ -47,6 +54,12 @@ function selectSection(code: string) {
       path: "/",
       query: { ...(code ? { topic: code } : {}) },
     });
+}
+
+function selectFeed(kind: FeedKind) {
+  void router.replace({
+    query: { ...route.query, feed: kind === "world" ? "world" : "for-you" },
+  });
 }
 </script>
 
@@ -106,22 +119,40 @@ function selectSection(code: string) {
     </div>
 
     <nav class="section-nav" aria-label="新闻栏目">
-      <ul class="reader-wrap">
-        <li v-for="section in sections" :key="section.code || 'latest'">
+      <div class="section-nav__inner reader-wrap">
+        <ul class="section-nav__links">
+          <li v-for="section in sections" :key="section.code || 'latest'">
+            <button
+              type="button"
+              :aria-current="
+                route.name === 'home' &&
+                (route.query.topic ?? '') === section.code
+                  ? 'true'
+                  : undefined
+              "
+              @click="selectSection(section.code)"
+            >
+              {{ section.label }}
+            </button>
+          </li>
+        </ul>
+        <div v-if="route.name === 'home'" class="section-nav__feed">
+          <FeedTabs
+            :model-value="reader.activeKind"
+            @update:model-value="selectFeed"
+          />
           <button
+            v-if="reader.activeKind === 'personal' && reader.snapshot"
+            class="section-nav__refresh"
+            data-action="refresh"
             type="button"
-            :aria-current="
-              route.name === 'home' &&
-              (route.query.topic ?? '') === section.code
-                ? 'true'
-                : undefined
-            "
-            @click="selectSection(section.code)"
+            :disabled="reader.refreshing || reader.loading"
+            @click="reader.refresh()"
           >
-            {{ section.label }}
+            {{ reader.refreshing ? "正在刷新…" : "刷新推荐" }}
           </button>
-        </li>
-      </ul>
+        </div>
+      </div>
     </nav>
   </header>
 </template>
@@ -168,5 +199,38 @@ function selectSection(code: string) {
 .site-language-toggle[aria-pressed="true"] {
   border-color: var(--color-accent);
   color: var(--color-accent);
+}
+.section-nav__feed {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 20px;
+}
+.section-nav__refresh {
+  min-height: 34px;
+  padding: 5px 12px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-accent);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.section-nav__refresh:hover:not(:disabled) {
+  border-color: var(--color-accent);
+  background: var(--color-info);
+}
+.section-nav__refresh:disabled {
+  color: var(--color-muted);
+  cursor: wait;
+}
+@media (max-width: 900px) {
+  .section-nav__feed {
+    justify-content: flex-end;
+    padding-bottom: 10px;
+  }
 }
 </style>

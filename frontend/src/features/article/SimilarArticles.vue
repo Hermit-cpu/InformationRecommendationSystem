@@ -31,8 +31,9 @@ defineEmits<{ open: [articleId: string] }>();
 
 <style scoped>
 .similar-articles {
-  margin-top: clamp(42px, 6vw, 72px);
-  padding-top: 28px;
+  max-width: 760px;
+  margin: clamp(42px, 5.5vw, 64px) auto 0;
+  padding-top: 24px;
   border-top: 1px solid var(--color-line);
 }
 .similar-articles header {
@@ -47,10 +48,21 @@ defineEmits<{ open: [articleId: string] }>();
 }
 .similar-articles h2 {
   margin-bottom: 8px;
-  font-size: clamp(1.5rem, 2.2vw, 2rem);
+  font-size: clamp(1.25rem, 1.6vw, 1.4rem);
 }
 .similar-articles header p:last-child {
   color: var(--color-muted);
-  font-size: 0.82rem;
+  font-size: 0.8rem;
+}
+.similar-articles :deep(.article-card--catalog) {
+  padding-block: 24px;
+}
+.similar-articles :deep(.article-card--catalog .article-card__title) {
+  font-size: 1.18rem;
+  line-height: 1.25;
+}
+.similar-articles :deep(.article-card--catalog .article-card__summary) {
+  font-size: 0.9rem;
+  line-height: 1.65;
 }
 </style>

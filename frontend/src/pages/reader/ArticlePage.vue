@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { NotebookPen, Sparkles } from "@lucide/vue";
 import type {
   ArticleCard,
   ArticleDetail,
@@ -182,10 +181,6 @@ watch(
   { immediate: true },
 );
 
-function goBack() {
-  void router.push(source.value?.fullPath ?? "/");
-}
-
 function openSimilar(nextId: UUID) {
   assistantOpen.value = false;
   noteOpen.value = false;
@@ -195,15 +190,6 @@ function openSimilar(nextId: UUID) {
 
 <template>
   <article class="article-workspace" aria-labelledby="article-title">
-    <button
-      class="article-back"
-      data-action="back"
-      type="button"
-      @click="goBack"
-    >
-      <span aria-hidden="true">←</span> 返回阅读列表
-    </button>
-
     <p v-if="loading" class="article-state" role="status">正在加载文章…</p>
     <div
       v-if="detailError"
@@ -255,25 +241,6 @@ function openSimilar(nextId: UUID) {
           <span v-if="article.availability !== 'active'">{{
             article.availability === "withdrawn" ? "内容已撤回" : "材料暂不可用"
           }}</span>
-        </div>
-        <ArticlePersonalActions :article="article" />
-        <div class="article-tools">
-          <button
-            type="button"
-            data-action="open-ai"
-            @click="setAssistantOpen(true)"
-          >
-            <Sparkles :size="15" aria-hidden="true" />
-            AI 阅读助手
-          </button>
-          <button
-            type="button"
-            data-action="open-note"
-            @click="setNoteOpen(true)"
-          >
-            <NotebookPen :size="15" aria-hidden="true" />
-            我的笔记
-          </button>
         </div>
       </header>
 
@@ -345,16 +312,12 @@ function openSimilar(nextId: UUID) {
         <SimilarArticles v-else :articles="similar" @open="openSimilar" />
       </main>
 
-      <button
-        v-if="!assistantOpen"
-        class="article-ai-fab"
-        type="button"
-        aria-label="打开 AI 阅读助手"
-        @click="setAssistantOpen(true)"
-      >
-        <Sparkles :size="18" aria-hidden="true" />
-        <span>AI 阅读助手</span>
-      </button>
+      <ArticlePersonalActions
+        :article="article"
+        :assistant-open="assistantOpen"
+        @open-ai="setAssistantOpen(true)"
+        @open-note="setNoteOpen(true)"
+      />
 
       <ArticleChat
         :article="article"
@@ -385,17 +348,8 @@ function openSimilar(nextId: UUID) {
   margin-inline: auto;
   padding-block: clamp(24px, 3vw, 40px) clamp(54px, 7vw, 90px);
 }
-.article-back {
-  margin-bottom: clamp(20px, 3vw, 32px);
-  padding: 6px 0;
-  border: 0;
-  background: transparent;
-  color: var(--color-accent);
-  font-size: 0.82rem;
-  font-weight: 700;
-}
 .article-header {
-  max-width: 920px;
+  max-width: 760px;
   margin-inline: auto;
   text-align: center;
 }
@@ -408,18 +362,18 @@ function openSimilar(nextId: UUID) {
   text-transform: uppercase;
 }
 .article-header h1 {
-  margin-bottom: 18px;
-  font-size: clamp(2rem, 4.5vw, 3.55rem);
-  line-height: 1.08;
-  letter-spacing: -0.045em;
+  margin-bottom: 16px;
+  font-size: clamp(1.85rem, 3.1vw, 2.65rem);
+  line-height: 1.14;
+  letter-spacing: -0.035em;
   text-wrap: balance;
 }
 .article-header__summary {
-  max-width: 740px;
-  margin: 0 auto 18px;
+  max-width: 680px;
+  margin: 0 auto 16px;
   color: var(--color-muted);
-  font-size: clamp(0.98rem, 1.3vw, 1.12rem);
-  line-height: 1.65;
+  font-size: clamp(0.96rem, 1.05vw, 1.05rem);
+  line-height: 1.7;
 }
 .article-header__translation {
   margin: -10px auto 16px;
@@ -437,41 +391,15 @@ function openSimilar(nextId: UUID) {
   color: var(--color-muted);
   font-size: 0.76rem;
 }
-.article-tools {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 6px;
-  margin-bottom: 26px;
-  padding-top: 12px;
-  border-top: 1px solid var(--color-line);
-}
-.article-tools button {
-  display: inline-flex;
-  min-height: 34px;
-  align-items: center;
-  gap: 5px;
-  padding: 6px 11px;
-  border: 1px solid var(--color-line);
-  border-radius: 4px;
-  background: var(--color-surface);
-  color: var(--color-ink);
-  font-size: 0.74rem;
-  font-weight: 650;
-}
-.article-tools button:hover {
-  border-color: var(--color-accent);
-  color: var(--color-accent);
-}
 .article-header + :deep(.article-media) {
-  max-width: 1040px;
+  max-width: 900px;
   margin-inline: auto;
-  margin-top: 20px;
+  margin-top: 22px;
 }
 .article-main {
   min-width: 0;
-  max-width: 780px;
-  margin: clamp(30px, 4vw, 46px) auto 0;
+  max-width: 720px;
+  margin: clamp(28px, 3.5vw, 40px) auto 0;
 }
 .article-action {
   margin-top: 16px;
@@ -522,45 +450,12 @@ function openSimilar(nextId: UUID) {
 .article-sources li + li {
   margin-top: 7px;
 }
-.article-ai-fab {
-  position: fixed;
-  z-index: 30;
-  right: 24px;
-  bottom: 24px;
-  display: inline-flex;
-  min-height: 44px;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 16px;
-  border: 1px solid rgb(255 255 255 / 38%);
-  border-radius: 999px;
-  background: var(--color-ink);
-  box-shadow: 0 12px 34px rgb(7 22 32 / 28%);
-  color: var(--color-surface);
-  font-size: 0.78rem;
-  font-weight: 700;
-}
-.article-ai-fab:hover {
-  background: var(--color-accent);
-}
 @media (max-width: 640px) {
   .article-header {
     text-align: left;
   }
-  .article-header__meta,
-  .article-tools {
+  .article-header__meta {
     justify-content: flex-start;
-  }
-  .article-ai-fab {
-    right: 16px;
-    bottom: 16px;
-    width: 46px;
-    height: 46px;
-    padding: 0;
-    justify-content: center;
-  }
-  .article-ai-fab span {
-    display: none;
   }
 }
 </style>

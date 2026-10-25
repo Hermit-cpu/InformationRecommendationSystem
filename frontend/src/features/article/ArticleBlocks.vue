@@ -41,8 +41,8 @@ defineProps<{
 <style scoped>
 .article-blocks {
   font-family: var(--font-reading);
-  font-size: clamp(1.08rem, 1.15vw, 1.22rem);
-  line-height: 1.82;
+  font-size: clamp(1.02rem, 1.05vw, 1.1rem);
+  line-height: 1.85;
   color: var(--color-ink);
 }
 .article-blocks__paragraph {
@@ -51,7 +51,7 @@ defineProps<{
 .article-blocks__heading {
   margin: 2.2em 0 0.8em;
   font-family: var(--font-ui);
-  font-size: clamp(1.35rem, 2vw, 1.7rem);
+  font-size: clamp(1.25rem, 1.7vw, 1.5rem);
   line-height: 1.3;
   letter-spacing: -0.025em;
 }

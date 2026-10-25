@@ -7,7 +7,7 @@ import appRouter from "../src/app/router";
 import type { ArticleDetail, ContentVersion } from "../src/contracts/article";
 import ArticleBlocks from "../src/features/article/ArticleBlocks.vue";
 import ArticleMedia from "../src/features/article/ArticleMedia.vue";
-import ArticlePage from "../src/pages/reader/ArticlePage.vue";
+import ReaderLayout from "../src/app/ReaderLayout.vue";
 import { services } from "../src/services";
 import { useReaderStore } from "../src/stores/reader";
 
@@ -121,7 +121,7 @@ async function mountArticle(
   await router.isReady();
   const store = useReaderStore();
   configure?.();
-  const wrapper = mount(ArticlePage, { global: { plugins: [pinia, router] } });
+  const wrapper = mount(ReaderLayout, { global: { plugins: [pinia, router] } });
   await flushPromises();
   return { wrapper, router, store };
 }

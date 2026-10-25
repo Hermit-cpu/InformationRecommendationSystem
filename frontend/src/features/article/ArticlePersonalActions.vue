@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { onMounted, ref } from "vue";
+import { onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { NotebookPen, Sparkles, Star, ThumbsDown } from "@lucide/vue";
 import AppDialog from "../../components/AppDialog.vue";
 import type { ArticleDetail } from "../../contracts/article";
 import type {
@@ -11,7 +12,11 @@ import { services } from "../../services";
 import { ReaderServiceError } from "../../services/types";
 import { useReaderStore } from "../../stores/reader";
 
-const props = defineProps<{ article: ArticleDetail }>();
+const props = withDefaults(
+  defineProps<{ article: ArticleDetail; assistantOpen?: boolean }>(),
+  { assistantOpen: false },
+);
+const emit = defineEmits<{ "open-ai": []; "open-note": [] }>();
 const reader = useReaderStore();
 const state = ref<ArticlePersonalState | null>(null);
 const groups = ref<FavoriteGroup[]>([]);
@@ -25,6 +30,20 @@ const notice = ref<string | null>(null);
 function messageOf(cause: unknown, fallback: string): string {
   return cause instanceof ReaderServiceError ? cause.detail : fallback;
 }
+
+let noticeTimer: ReturnType<typeof setTimeout> | null = null;
+watch(notice, (value) => {
+  if (noticeTimer) clearTimeout(noticeTimer);
+  if (value) {
+    noticeTimer = setTimeout(() => {
+      notice.value = null;
+      noticeTimer = null;
+    }, 4000);
+  }
+});
+onBeforeUnmount(() => {
+  if (noticeTimer) clearTimeout(noticeTimer);
+});
 
 async function load() {
   try {
@@ -131,49 +150,78 @@ onMounted(load);
 </script>
 
 <template>
-  <div class="article-personal">
-    <div v-if="state" class="ui-actions">
-      <button
-        class="ui-button"
-        type="button"
-        :disabled="busy"
-        @click="toggleFavorite"
-      >
-        {{ state.viewer_state.is_favorited ? "已收藏" : "收藏" }}
-      </button>
-      <button
-        v-if="state.viewer_state.is_favorited"
-        class="ui-link-button"
-        type="button"
-        @click="openGroups"
-      >
-        管理分组
-      </button>
-      <button
-        class="ui-link-button"
-        type="button"
-        :disabled="busy"
-        @click="toggleFeedback"
-      >
-        {{ state.viewer_state.is_disliked ? "撤销不感兴趣" : "不感兴趣" }}
-      </button>
-      <span v-if="state.note_status === 'active'" class="ui-badge"
-        >已有笔记</span
-      >
-      <span v-if="state.viewer_state.is_read" class="ui-badge ui-badge--muted"
-        >已读</span
-      >
-    </div>
-    <p v-if="notice" class="article-personal__message" role="status">
+  <div class="article-rail">
+    <p v-if="notice" class="article-rail__message" role="status">
       {{ notice }}
     </p>
     <p
       v-if="error"
-      class="article-personal__message article-personal__message--error"
+      class="article-rail__message article-rail__message--error"
       role="alert"
     >
       {{ error }}
     </p>
+    <div class="article-rail__actions" role="toolbar" aria-label="文章操作">
+      <button
+        v-if="state"
+        class="article-rail__button"
+        type="button"
+        data-action="toggle-favorite"
+        :disabled="busy"
+        :aria-label="state.viewer_state.is_favorited ? '取消收藏' : '收藏'"
+        @click="toggleFavorite"
+      >
+        <Star :size="16" aria-hidden="true" />
+        <span>{{ state.viewer_state.is_favorited ? "已收藏" : "收藏" }}</span>
+      </button>
+      <button
+        v-if="state?.viewer_state.is_favorited"
+        class="article-rail__button article-rail__button--quiet"
+        type="button"
+        data-action="manage-groups"
+        aria-label="管理收藏分组"
+        @click="openGroups"
+      >
+        <span>管理分组</span>
+      </button>
+      <button
+        v-if="state"
+        class="article-rail__button"
+        type="button"
+        data-action="toggle-dislike"
+        :disabled="busy"
+        :aria-label="
+          state.viewer_state.is_disliked ? '撤销不感兴趣' : '不感兴趣'
+        "
+        @click="toggleFeedback"
+      >
+        <ThumbsDown :size="16" aria-hidden="true" />
+        <span>{{
+          state.viewer_state.is_disliked ? "撤销不感兴趣" : "不感兴趣"
+        }}</span>
+      </button>
+      <button
+        v-if="!props.assistantOpen"
+        class="article-rail__button"
+        type="button"
+        data-action="open-ai"
+        aria-label="AI 阅读助手"
+        @click="emit('open-ai')"
+      >
+        <Sparkles :size="16" aria-hidden="true" />
+        <span>AI 阅读助手</span>
+      </button>
+      <button
+        class="article-rail__button"
+        type="button"
+        data-action="open-note"
+        aria-label="我的笔记"
+        @click="emit('open-note')"
+      >
+        <NotebookPen :size="16" aria-hidden="true" />
+        <span>我的笔记</span>
+      </button>
+    </div>
 
     <AppDialog
       :open="groupDialog"
@@ -212,15 +260,68 @@ onMounted(load);
 </template>
 
 <style scoped>
-.article-personal {
-  margin: 4px 0 28px;
+.article-rail {
+  position: fixed;
+  z-index: 30;
+  right: 24px;
+  bottom: 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
 }
-.article-personal__message {
-  margin: 12px 0 0;
+.article-rail__actions {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+.article-rail__button {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border: 1px solid rgb(255 255 255 / 38%);
+  border-radius: 999px;
+  background: var(--color-ink);
+  box-shadow: 0 12px 34px rgb(7 22 32 / 28%);
+  color: var(--color-surface);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+.article-rail__button:hover:not(:disabled) {
+  background: var(--color-accent);
+}
+.article-rail__button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+.article-rail__button--quiet {
+  min-height: 34px;
+  padding: 6px 14px;
+  border-color: var(--color-line);
+  background: var(--color-surface);
+  box-shadow: 0 8px 22px rgb(7 22 32 / 18%);
+  color: var(--color-accent);
+  font-size: 0.72rem;
+}
+.article-rail__button--quiet:hover {
+  background: var(--color-info);
+}
+.article-rail__message {
+  max-width: 320px;
+  margin: 0;
+  padding: 10px 14px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  box-shadow: 0 10px 26px rgb(7 22 32 / 18%);
   color: var(--color-muted);
-  font-size: 0.8rem;
+  font-size: 0.78rem;
+  line-height: 1.6;
 }
-.article-personal__message--error {
+.article-rail__message--error {
   color: #8d3030;
 }
 .favorite-group-options {
@@ -241,5 +342,23 @@ onMounted(load);
 }
 .favorite-group-options input {
   accent-color: var(--color-accent);
+}
+@media (max-width: 640px) {
+  .article-rail {
+    right: 16px;
+    bottom: 16px;
+  }
+  .article-rail__button {
+    width: 46px;
+    height: 46px;
+    padding: 0;
+    justify-content: center;
+  }
+  .article-rail__button span {
+    display: none;
+  }
+  .article-rail__message {
+    max-width: 260px;
+  }
 }
 </style>

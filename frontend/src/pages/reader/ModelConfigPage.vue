@@ -86,14 +86,17 @@ async function save() {
     rememberSavedForm();
     notice.value = "配置已保存，但尚未校验。保存本身不会发起收费请求。";
   } catch (cause) {
-    error.value = detailOf(cause, "配置保存失败。请检查地址和演示密钥。");
+    error.value = detailOf(cause, "配置保存失败。请检查地址和密钥。");
   } finally {
     saving.value = false;
   }
 }
 
 async function validate() {
-  if (!config.value) return;
+  if (!config.value || formDirty.value) {
+    await save();
+    if (!config.value || formDirty.value) return;
+  }
   validating.value = true;
   error.value = null;
   notice.value = null;
@@ -105,7 +108,7 @@ async function validate() {
     if (result.data.validation_status === "failed") {
       error.value = isMockData
         ? "模拟校验失败。真实接入时应检查协议、地址、密钥与模型名称。"
-        : "校验失败。请检查协议、地址、密钥与模型名称。";
+        : `校验失败（${result.data.validation_error ?? "provider_error"}）。请检查协议、地址、密钥与模型名称。`;
     } else if (result.data.validation_status === "unknown") {
       error.value = `${label}结果未知：请求可能已发出，不自动重试，也不假设成功。`;
     } else {
@@ -160,7 +163,9 @@ onMounted(load);
     <div class="model-layout">
       <form class="ui-panel ui-fields" @submit.prevent="save">
         <div class="model-status">
-          <span class="ui-badge">{{ config ? "已保存" : "未配置" }}</span>
+          <span class="ui-badge">{{
+            formDirty ? "有未保存修改" : config ? "已保存" : "未配置"
+          }}</span>
           <span v-if="config" class="ui-badge ui-badge--muted">{{
             config.validation_status
           }}</span>
@@ -194,7 +199,7 @@ onMounted(load);
           />
           <small
             >只接受
-            HTTPS。协议或地址变化时必须重新输入演示密钥，旧密钥不会自动发往新地址。</small
+            HTTPS。协议或地址变化时必须重新输入密钥，旧密钥不会自动发往新地址。</small
           >
         </div>
         <div class="ui-field">
@@ -208,7 +213,13 @@ onMounted(load);
         </div>
         <div class="ui-field">
           <label for="model-key">{{
-            config?.has_secret ? "更新演示密钥（留空保留）" : "演示密钥"
+            config?.has_secret
+              ? isMockData
+                ? "更新演示密钥（留空保留）"
+                : "更新 API Key（留空保留）"
+              : isMockData
+                ? "演示密钥"
+                : "API Key"
           }}</label>
           <input
             id="model-key"
@@ -302,9 +313,7 @@ onMounted(load);
       title="模型配置尚未保存"
       @close="cancelLeave"
     >
-      <p>
-        当前配置有未保存修改。离开后输入会丢弃；演示密钥不会写入浏览器存储。
-      </p>
+      <p>当前配置有未保存修改。离开后输入会丢弃；密钥不会写入浏览器存储。</p>
       <div class="ui-actions">
         <button class="ui-button" type="button" @click="cancelLeave">
           继续编辑

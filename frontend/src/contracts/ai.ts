@@ -28,6 +28,7 @@ export interface ModelConfig {
   secret_hint: string | null;
   validation_revision: number | null;
   validation_status: ModelValidationStatus;
+  validation_error?: string | null;
   etag: string;
 }
 

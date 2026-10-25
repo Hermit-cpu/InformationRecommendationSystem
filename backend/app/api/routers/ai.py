@@ -229,6 +229,7 @@ def validate_model_config(
         raise ProblemError(409, "MODEL_CONFIG_REQUIRED", "密钥不可用。")
     config.validation_status = "validating"
     db.commit()
+    validation_error = None
     try:
         call_chat(
             config,
@@ -242,14 +243,18 @@ def validate_model_config(
         )
     except ProviderError as exc:
         config.validation_status = "unknown" if exc.ambiguous else "failed"
+        validation_error = str(exc)
     except Exception:
         config.validation_status = "failed"
+        validation_error = "internal_error"
     else:
         config.validation_status = "succeeded"
     config.validation_revision = config.revision
     db.commit()
     response.headers["ETag"] = _model_etag(config)
-    return serialize_model_config(config)
+    result = serialize_model_config(config)
+    result["validation_error"] = validation_error
+    return result
 
 
 @router.get("/me/ai-runs")

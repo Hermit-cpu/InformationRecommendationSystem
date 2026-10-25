@@ -12,7 +12,7 @@ async function login(
 ) {
   await page.goto(target);
   await page.getByLabel("账号").fill(username);
-  await page.getByLabel("密码").fill(password);
+  await page.getByLabel("密码", { exact: true }).fill(password);
   await page.getByRole("button", { name: "登录", exact: true }).click();
 }
 
@@ -141,7 +141,7 @@ test("AI simulation states and model validation failures are explicit", async ({
 
   await page.goto("/settings/model");
   await page.getByLabel("账号").fill("reader-a");
-  await page.getByLabel("密码").fill(READER_DEMO_PASS);
+  await page.getByLabel("密码", { exact: true }).fill(READER_DEMO_PASS);
   await page.getByRole("button", { name: "登录", exact: true }).click();
   await page.getByLabel("服务基础地址").fill("https://fail.example.invalid/v1");
   await page.getByLabel("更新演示密钥（留空保留）").fill("demo-new-key");
@@ -197,7 +197,7 @@ test("reader cannot enter admin and admin receives the separate workspace", asyn
   await page.getByRole("button", { name: "返回我的" }).click();
   await page.getByRole("button", { name: "退出登录" }).click();
   await page.getByLabel("账号").fill("admin");
-  await page.getByLabel("密码").fill(ADMIN_DEMO_PASS);
+  await page.getByLabel("密码", { exact: true }).fill(ADMIN_DEMO_PASS);
   await page.getByRole("button", { name: "登录", exact: true }).click();
   await expect(page).toHaveURL(/\/admin$/);
   await expect(page.getByRole("heading", { name: "管理总览" })).toBeVisible();

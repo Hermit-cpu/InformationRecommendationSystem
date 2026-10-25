@@ -48,17 +48,20 @@ function moveFocus(event: KeyboardEvent, index: number) {
 .feed-tabs {
   display: flex;
   justify-content: flex-end;
-  gap: clamp(20px, 3vw, 34px);
+  gap: clamp(18px, 2.4vw, 28px);
 }
 .feed-tabs button {
-  min-height: 38px;
-  padding: 4px 0 8px;
+  display: inline-flex;
+  min-height: 36px;
+  align-items: center;
+  padding: 0;
   border: 0;
   border-bottom: 2px solid transparent;
   background: transparent;
   color: var(--color-muted);
-  font-size: 0.92rem;
+  font-size: 0.82rem;
   font-weight: 700;
+  line-height: 1.2;
 }
 .feed-tabs button[aria-selected="true"] {
   border-bottom-color: var(--color-accent);

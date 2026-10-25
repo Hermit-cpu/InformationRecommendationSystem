@@ -4,12 +4,10 @@ import { expect, test } from "@playwright/test";
 test("real backend: login, read feed and open an article", async ({ page }) => {
   await page.goto("/login");
   await page.getByLabel("账号").fill("e2e-reader");
-  await page.getByLabel("密码").fill("e2e-password-1");
+  await page.getByLabel("密码", { exact: true }).fill("e2e-password-1");
   await page.getByRole("button", { name: "登录", exact: true }).click();
   await expect(page).toHaveURL(/\/$/);
-  await expect(
-    page.getByRole("heading", { name: "为你的下一次发现" }),
-  ).toBeVisible();
+  await expect(page.getByRole("tab", { name: "为你推荐" })).toBeVisible();
 
   const generate = page.getByRole("button", { name: "生成我的推荐" });
   if (await generate.isVisible().catch(() => false)) {

@@ -4,7 +4,7 @@ import { useRoute, useRouter } from "vue-router";
 import { Swiper, SwiperSlide } from "swiper/vue";
 import type { Swiper as SwiperInstance } from "swiper";
 import { Autoplay, EffectFade } from "swiper/modules";
-import { ArrowRight, ShieldCheck } from "@lucide/vue";
+import { ArrowRight, Eye, EyeOff, ShieldCheck } from "@lucide/vue";
 import { useAuthStore } from "../../stores/auth";
 import { DEMO_ACCOUNTS } from "../../services/demo-accounts";
 import "swiper/css";
@@ -18,6 +18,7 @@ const router = useRouter();
 const auth = useAuthStore();
 const username = ref("");
 const password = ref("");
+const showPassword = ref(false);
 const error = ref<string | null>(null);
 const submitting = ref(false);
 const activeSlide = ref(0);
@@ -167,16 +168,28 @@ async function submit() {
               :placeholder="isMockData ? 'reader-a' : '输入账号'"
             />
           </label>
-          <label class="login-field">
-            <span>密码</span>
-            <input
-              v-model="password"
-              name="password"
-              type="password"
-              autocomplete="current-password"
-              :placeholder="isMockData ? '输入模拟密码' : '输入密码'"
-            />
-          </label>
+          <div class="login-field">
+            <label for="login-password">密码</label>
+            <div class="login-field__control">
+              <input
+                id="login-password"
+                v-model="password"
+                name="password"
+                :type="showPassword ? 'text' : 'password'"
+                autocomplete="current-password"
+                :placeholder="isMockData ? '输入模拟密码' : '输入密码'"
+              />
+              <button
+                type="button"
+                :aria-label="showPassword ? '隐藏密码' : '显示密码'"
+                :aria-pressed="showPassword"
+                @click="showPassword = !showPassword"
+              >
+                <EyeOff v-if="showPassword" :size="16" aria-hidden="true" />
+                <Eye v-else :size="16" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
           <p v-if="error" class="login-error" role="alert">{{ error }}</p>
           <button class="login-submit" type="submit" :disabled="submitting">
             {{ submitting ? "正在登录…" : "登录" }}
@@ -374,10 +387,14 @@ async function submit() {
   display: grid;
   gap: 6px;
 }
-.login-field > span {
+.login-field > span,
+.login-field > label {
   color: var(--color-ink);
   font-size: 0.76rem;
   font-weight: 700;
+}
+.login-field__control {
+  position: relative;
 }
 .login-field input {
   width: 100%;
@@ -389,10 +406,37 @@ async function submit() {
   color: var(--color-ink);
   font-size: 0.86rem;
 }
+.login-field__control input {
+  padding-right: 42px;
+}
 .login-field input:focus {
   border-color: var(--color-accent);
   outline: none;
   box-shadow: 0 0 0 3px rgba(8, 127, 140, 0.12);
+}
+.login-field__control button {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  display: grid;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--color-muted);
+  cursor: pointer;
+  place-items: center;
+  transform: translateY(-50%);
+}
+.login-field__control button:hover {
+  background: rgba(8, 127, 140, 0.08);
+  color: var(--color-accent);
+}
+.login-field__control button:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
 }
 .login-submit {
   display: inline-flex;

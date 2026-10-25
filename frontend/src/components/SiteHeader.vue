@@ -207,15 +207,18 @@ function selectFeed(kind: FeedKind) {
   gap: 20px;
 }
 .section-nav__refresh {
-  min-height: 34px;
-  padding: 5px 12px;
+  display: inline-flex;
+  min-height: 36px;
+  align-items: center;
+  padding: 0 12px;
   border: 1px solid var(--color-line);
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--color-accent);
   font: inherit;
-  font-size: 0.78rem;
+  font-size: 0.82rem;
   font-weight: 700;
+  line-height: 1.2;
   white-space: nowrap;
   cursor: pointer;
 }

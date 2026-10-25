@@ -46,9 +46,6 @@ const more = computed(() =>
 const continuation = computed(() =>
   reader.visibleItems.filter((item) => item.rank > 6),
 );
-const topicLabel = computed(
-  () => reader.visibleItems[0]?.article.topic?.label ?? reader.topic,
-);
 
 function openArticle(articleId: UUID) {
   reader.rememberScroll(window.scrollY);
@@ -67,9 +64,6 @@ function openArticle(articleId: UUID) {
       <h1 class="reader-sr-only">
         {{ reader.activeKind === "personal" ? "为你推荐" : "全球要闻" }}
       </h1>
-      <p v-if="reader.topic" class="feed-filter-note">
-        当前栏目：{{ topicLabel }} · 保留原快照顺序
-      </p>
 
       <p
         v-if="reader.loading || reader.refreshing || reader.loadingMore"
@@ -218,11 +212,6 @@ function openArticle(articleId: UUID) {
 </template>
 
 <style scoped>
-.feed-filter-note {
-  margin: 0 0 14px;
-  color: var(--color-accent);
-  font-size: 0.82rem;
-}
 .feed-button {
   flex-shrink: 0;
   min-height: 44px;

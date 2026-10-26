@@ -1,7 +1,7 @@
 # infosys 后端
 
 英文资讯推荐阅读系统的业务接口与后台任务，FastAPI + SQLAlchemy 2 + PostgreSQL。
-数据库按用户要求统一使用 Docker 运行（根目录 `docker-compose.yml`），未来部署同样走 Docker Compose。
+数据库通过 Docker 运行（根目录 `docker-compose.yml`）。当前 Compose 只包含数据库，尚未提供整套生产部署配置。项目概览和完整本地启动流程见[根目录 README](../README.md)。
 
 ## 目录
 
@@ -11,7 +11,7 @@ app/
   core/       安全、会话、防伪、幂等、主题目录
   models/     SQLAlchemy 模型（schema: app）
   ingest/     RSS/Atom 抓取、解析、规范化、入库
-  feedgen/    world 要闻与个人基线快照生成
+  feedgen/    world 要闻与个人推荐快照生成
   jobs/       持久任务引擎（领取/租约/重试）与 worker
 alembic/      版本化迁移
 tests/        pytest 套件（独立测试库 infosys_test）
@@ -101,11 +101,11 @@ bash scripts/restore-db.sh backups/<file>.dump infosys_restore_check
 备份使用 `pg_dump -Fc`；恢复脚本只写临时库，不覆盖开发库。官方 MIND 数据准备见
 `scripts/prepare-mind.py`，不会下载或改写数据集。
 
-## 诚实边界（阶段4）
+## 当前能力与边界
 
-- 推荐为规则基线（兴趣匹配+时间序），训练算法在阶段5接入；
-- AI 域（模型配置、解读、追问）返回明确的未实现/未配置状态，无任何模拟成功；
-- 实验数据集与实验运行为诚实空列表，等待实验阶段；
+- 已接入规则、TF-IDF 内容和加权混合推荐；新数据库默认使用规则基线，内容与混合推荐需准备文章、构建特征模型并启用相应配置；
+- 已实现个人模型配置、文章解读、引用核对和连续追问，需要配置真实模型服务；引用核对不等于事实核查；
+- 已完成 MINDsmall 确定性抽样首轮对比，报告位于 `experiments/mind/`；不代表官方全量榜单或线上用户效果，原始数据不随仓库分发；
 - 图片按来源许可重定向原始地址加载，尚未缓存；
 - 当前内置来源均为摘要许可；全文管线就绪但没有真实 `full_text_allowed` 来源；
-- MINDsmall 尚未取得，实验工具链已就绪。
+- 推荐与 AI 的交付记录分别见[阶段5](../docs/development/phase-5-recommendation-delivery.md)和[阶段6](../docs/development/phase-6-ai-delivery.md)；历史验证记录不代表当前部署已经验收。
